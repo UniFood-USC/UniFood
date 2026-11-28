@@ -11,6 +11,7 @@ import { placeOrder } from './checkout';
 import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { changeOrder, getOrder, listOrders } from './orders';
 import { listOwnProducts, readPhoto, removeProduct, saveProduct, uploadPhoto } from './productManagement';
+import { changeCommentVisibility, listForModeration, listPublicRatings, readOwnRating, saveOwnRating } from './ratings';
 
 initializeApp();
 
@@ -44,6 +45,7 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/products/list', '/products/save', '/products/remove', '/products/photo',
     '/orders/list', '/orders/get', '/orders/change',
     '/cart/get', '/cart/save', '/checkout/place',
+    '/ratings/save', '/ratings/mine', '/ratings/public', '/ratings/moderation', '/ratings/visibility',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
@@ -60,6 +62,11 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/cart/get' ? await readCart(request.headers.authorization)
         : request.path === '/cart/save' ? await saveCart(request.headers.authorization, request.body)
         : request.path === '/checkout/place' ? await placeOrder(request.headers.authorization, request.body)
+        : request.path === '/ratings/save' ? await saveOwnRating(request.headers.authorization, request.body)
+        : request.path === '/ratings/mine' ? await readOwnRating(request.headers.authorization, request.body)
+        : request.path === '/ratings/public' ? await listPublicRatings(request.headers.authorization, request.body)
+        : request.path === '/ratings/moderation' ? await listForModeration(request.headers.authorization, request.body)
+        : request.path === '/ratings/visibility' ? await changeCommentVisibility(request.headers.authorization, request.body)
         : request.path === '/notifications/list' ? await listNotices(request.headers.authorization)
         : request.path === '/devices/register' ? await registerDevice(request.headers.authorization, request.body)
         : request.path === '/devices/unregister' ? await unregisterDevice(request.headers.authorization, request.body)

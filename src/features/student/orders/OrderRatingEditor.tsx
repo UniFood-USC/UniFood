@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Rating, RatingError } from '../../../domain/ratings';
 import { colors } from '../../../constants/theme';
-import { mockRatings } from '../../../services/ratings/ratingRepository';
+import { serverRatingRepository } from '../../../services/ratings/serverRatingRepository';
 import type { RatingRepository } from '../../../services/ratings/ratingRepository';
 import type { Order } from '../../../types/domain';
 
@@ -27,7 +27,7 @@ export function OrderRatingEditor({
   order,
   studentId,
   authorName,
-  repository = mockRatings,
+  repository = serverRatingRepository,
 }: Props) {
   const [rating, setRating] = useState<Rating | null>(null);
   const [loading, setLoading] = useState(true);
