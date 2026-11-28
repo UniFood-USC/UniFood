@@ -1,6 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { adminServices } from './firebase';
 import { checkedIdentity } from './identity';
+import { conPromociones, cargarPromociones } from './promotions';
 import { aProductoDetalle, listarMenu, MENU_VACIO, PRODUCTO_NO_DISPONIBLE, RESTAURANTE_NO_DISPONIBLE, validarConsultaMenu, validarConsultaProducto } from '../../src/domain/menu';
 import { aRestaurantePublico } from '../../src/domain/restaurants';
 import { response } from '../../src/domain/response';
@@ -34,7 +35,9 @@ export async function readMenu(authorization: string | undefined, input: unknown
   const restaurante = await publicRestaurant(db, query.restaurantId, ahora);
   if (!restaurante) return response('VALIDACION', RESTAURANTE_NO_DISPONIBLE);
   const snapshot = await db.collection(`restaurantes/${query.restaurantId}/productos`).get();
-  const productos = listarMenu(snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() as Partial<ProductoDoc> })), ahora);
+  // RF-24 · La promoción de cada producto sale de sus asignaciones vigentes y del catálogo administrativo.
+  const docs = conPromociones(snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() as Partial<ProductoDoc> })), await cargarPromociones(db, query.restaurantId), ahora);
+  const productos = listarMenu(docs, ahora);
   return response('OK', productos.length ? 'Menú consultado.' : MENU_VACIO, { restaurante, productos });
 }
 
@@ -47,7 +50,8 @@ export async function readProduct(authorization: string | undefined, input: unkn
   const restaurante = await publicRestaurant(db, query.restaurantId, ahora);
   if (!restaurante) return response('VALIDACION', RESTAURANTE_NO_DISPONIBLE);
   const snapshot = await db.doc(`restaurantes/${query.restaurantId}/productos/${query.productId}`).get();
-  const producto = snapshot.exists ? aProductoDetalle({ id: snapshot.id, data: snapshot.data() as Partial<ProductoDoc> }, ahora) : null;
+  const [guardado] = snapshot.exists ? conPromociones([{ id: snapshot.id, data: snapshot.data() as Partial<ProductoDoc> }], await cargarPromociones(db, query.restaurantId), ahora) : [];
+  const producto = guardado ? aProductoDetalle(guardado, ahora) : null;
   if (!producto) return response('VALIDACION', PRODUCTO_NO_DISPONIBLE);
   return response('OK', 'Producto consultado.', { restaurante, producto });
 }

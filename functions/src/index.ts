@@ -10,8 +10,7 @@ import { readCart, saveCart } from './cart';
 import { placeOrder } from './checkout';
 import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { changeOrder, getOrder, listOrders } from './orders';
-import { readCart, saveCart } from './cart';
-import { listNotices, registerDevice, unregisterDevice } from './notifications';
+import { assignPromotion, listAssignments, listPromotions, retireAssignment, savePromotion, setPromotionState } from './promotions';
 import { listOwnProducts, readPhoto, removeProduct, saveProduct, uploadPhoto } from './productManagement';
 import {
   changeRestaurantState, listRestaurantsAdmin, readOwnRestaurant, registerRestaurant, resubmitRestaurant, reviewRestaurant, saveClosure,
@@ -50,8 +49,9 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/restaurants/list',     '/restaurants/admin-list', '/restaurants/admin-update', '/restaurants/review', '/restaurants/state',
     '/restaurants/mine', '/restaurants/mine-save', '/restaurants/resubmit', '/restaurants/schedule', '/restaurants/closure','/menu/list', '/menu/product',
     '/products/list', '/products/save', '/products/remove', '/products/photo',
+    '/promotions/list', '/promotions/save', '/promotions/state', '/promotions/assign', '/promotions/retire', '/promotions/assignments',
     '/orders/list', '/orders/get', '/orders/change',
-    '/cart/get', '/cart/save',
+    '/cart/get', '/cart/save', '/checkout/place',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
@@ -71,6 +71,12 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/products/save' ? await saveProduct(request.headers.authorization, request.body, { baseUrl: publicBaseUrl(request) })
         : request.path === '/products/photo' ? await uploadPhoto(request.headers.authorization, request.body, { baseUrl: publicBaseUrl(request) })
         : request.path === '/products/remove' ? await removeProduct(request.headers.authorization, request.body)
+        : request.path === '/promotions/list' ? await listPromotions(request.headers.authorization)
+        : request.path === '/promotions/save' ? await savePromotion(request.headers.authorization, request.body)
+        : request.path === '/promotions/state' ? await setPromotionState(request.headers.authorization, request.body)
+        : request.path === '/promotions/assign' ? await assignPromotion(request.headers.authorization, request.body)
+        : request.path === '/promotions/retire' ? await retireAssignment(request.headers.authorization, request.body)
+        : request.path === '/promotions/assignments' ? await listAssignments(request.headers.authorization, request.body)
         : request.path === '/orders/list' ? await listOrders(request.headers.authorization, request.body)
         : request.path === '/orders/get' ? await getOrder(request.headers.authorization, request.body)
         : request.path === '/orders/change' ? await changeOrder(request.headers.authorization, request.body)

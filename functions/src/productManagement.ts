@@ -1,6 +1,7 @@
 import type { DocumentReference, DocumentSnapshot, Firestore, Transaction } from 'firebase-admin/firestore';
 import { adminServices } from './firebase';
 import { checkedIdentity } from './identity';
+import { cargarPromociones, conPromociones } from './promotions';
 import {
   aProductoPropio, errorContenidoFoto, esIdSeguro, FOTO_MAX_BYTES, FORMATOS_FOTO, listarProductosPropios, MENSAJE_AGOTADO,
   PRODUCTO_AJENO, referenciaFoto, revisarLineas, validarGuardado, validarRetiro, validarSubidaFoto, type ProductoPropio,
@@ -181,8 +182,12 @@ export async function prepareOrderLines(
   }
   const refs = lineas.map(({ productId }) => db.doc(`restaurantes/${restaurantId}/productos/${productId}`));
   const snapshots = await (tx ? tx.getAll(...refs) : db.getAll(...refs));
-  const docs = snapshots.filter(snapshot => snapshot.exists).map(snapshot => ({ id: snapshot.id, data: snapshot.data() as Partial<ProductoDoc> }));
-  const revision = revisarLineas(lineas, docs, now());
+  const instante = now();
+  const docs = conPromociones(
+    snapshots.filter(snapshot => snapshot.exists).map(snapshot => ({ id: snapshot.id, data: snapshot.data() as Partial<ProductoDoc> })),
+    await cargarPromociones(db, restaurantId, tx), instante,
+  );
+  const revision = revisarLineas(lineas, docs, instante);
   if (!revision.ok) return response('VALIDACION', MENSAJE_AGOTADO, { noComprables: revision.noComprables });
   return response('OK', 'Productos comprobados.', { lineas: revision.lineas });
 }
