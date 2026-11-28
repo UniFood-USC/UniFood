@@ -159,7 +159,6 @@ test('RF-16 · criterio 9: fotos JPG o PNG de hasta 5 MB, entre 1 y 5 por produc
   // Hasta 5 MB: exactamente 5 MB entra, un byte más no.
   const relleno = (bytes: number) => Buffer.concat([PNG, Buffer.alloc(bytes - PNG.length)]);
   const subirGrande = (bytes: number) => uploadPhoto(`Bearer ${burger}`, { formato: 'image/png', datos: relleno(bytes).toString('base64') });
-    const subirGrande = (bytes: number) => uploadPhoto(`Bearer ${burger}`, { formato: 'image/png', datos: relleno(bytes).toString('base64') });
   const exacto = await subirGrande(5 * 1024 * 1024);
   assert.equal(exacto?.codigo, 'OK');
   const excedido = await subirGrande(5 * 1024 * 1024 + 1);

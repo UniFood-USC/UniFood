@@ -10,8 +10,6 @@ import { readCart, saveCart } from './cart';
 import { placeOrder } from './checkout';
 import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { changeOrder, getOrder, listOrders } from './orders';
-import { readCart, saveCart } from './cart';
-import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { listOwnProducts, readPhoto, removeProduct, saveProduct, uploadPhoto } from './productManagement';
 
 initializeApp();
@@ -45,7 +43,7 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/restaurants/list', '/menu/list', '/menu/product',
     '/products/list', '/products/save', '/products/remove', '/products/photo',
     '/orders/list', '/orders/get', '/orders/change',
-    '/cart/get', '/cart/save',
+    '/cart/get', '/cart/save', '/checkout/place',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
