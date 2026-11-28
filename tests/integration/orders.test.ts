@@ -47,13 +47,16 @@ before(async () => {
   assert.equal(process.env.GCLOUD_PROJECT, 'demo-unifood');
   await seedDemo();
   const db = getFirestore();
-  await Promise.all(['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante'].map(id => db.doc(`orders/${id}`).delete()));
+  await Promise.all(['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante', 'pedido-efectivo-salon'].map(id => db.doc(`orders/${id}`).delete()));
   await db.doc('orders/pedido-estudiante').set(order());
   await db.doc('orders/pedido-otro-estudiante').set(order({ id: 'pedido-otro-estudiante', studentId: 'otro-estudiante' }));
   await db.doc('orders/pedido-otro-restaurante').set(order({
     id: 'pedido-otro-restaurante',
     studentId: 'otro-estudiante',
     restaurantId: 'rest-pizza',
+  }));
+  await db.doc('orders/pedido-efectivo-salon').set(order({
+    id: 'pedido-efectivo-salon', mode: 'delivery', status: 'on_the_way', paymentMethod: 'cash', paid: false, total: 18000,
   }));
 });
 
@@ -123,4 +126,32 @@ test('solo un administrador puede consultar todos los pedidos', async () => {
   for (const id of ['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante']) {
     assert.ok(ids.includes(id));
   }
+});
+
+test('RF-09/RF-18: en efectivo al salón se entrega solo con el pago registrado por el restaurante y el número del estudiante', async () => {
+  const student = await token('student@usc.edu.co');
+  const restaurant = await token('restaurant@example.test');
+  const change = async (change: object, expectedVersion: number, who = restaurant) =>
+    (await post('orders/change', { id: 'pedido-efectivo-salon', change, expectedVersion }, who)).datos.result;
+
+  const unpaid = await change({ type: 'advance', orderNumber: 'pedido-efectivo-salon' }, 1);
+  assert.equal(unpaid.error, 'payment_required');
+  assert.equal((await change({ type: 'registerPayment' }, 1, student)).error, 'not_allowed');
+  const paid = await change({ type: 'registerPayment' }, 1);
+  assert.equal(paid.ok, true);
+  assert.equal(paid.order.paid, true);
+
+  const wrong = await change({ type: 'advance', orderNumber: 'otro-numero' }, 2);
+  assert.equal(wrong.error, 'number_mismatch');
+  assert.equal((await change({ type: 'advance' }, 2)).error, 'number_mismatch');
+  const delivered = await change({ type: 'advance', orderNumber: 'PEDIDO-EFECTIVO-SALON' }, 2);
+  assert.equal(delivered.ok, true);
+  assert.equal(delivered.order.status, 'delivered');
+  assert.equal((await getFirestore().doc('orders/pedido-efectivo-salon').get()).data()?.status, 'delivered');
+});
+
+test('RF-18: el número de pedido enviado debe ser texto corto', async () => {
+  const restaurant = await token('restaurant@example.test');
+  const result = await post('orders/change', { id: 'pedido-otro-estudiante', change: { type: 'advance', orderNumber: 123 }, expectedVersion: 1 }, restaurant);
+  assert.equal(result.codigo, 'VALIDACION');
 });

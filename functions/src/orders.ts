@@ -104,8 +104,9 @@ export async function getOrder(authorization: string | undefined, input: unknown
 function validChange(input: unknown): input is Change {
   if (!isRecord(input) || typeof input.type !== 'string') return false;
   if (input.type === 'advance') {
-    return Object.keys(input).every(key => ['type', 'estimateMinutes'].includes(key))
-      && (input.estimateMinutes === undefined || (typeof input.estimateMinutes === 'number' && Number.isInteger(input.estimateMinutes)));
+    return Object.keys(input).every(key => ['type', 'estimateMinutes', 'orderNumber'].includes(key))
+      && (input.estimateMinutes === undefined || (typeof input.estimateMinutes === 'number' && Number.isInteger(input.estimateMinutes)))
+      && (input.orderNumber === undefined || (typeof input.orderNumber === 'string' && input.orderNumber.length <= 40));
   }
   if (input.type === 'cancel') {
     return Object.keys(input).every(key => ['type', 'reason'].includes(key))

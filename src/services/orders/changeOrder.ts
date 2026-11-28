@@ -17,14 +17,15 @@ const estimateFields = (minutes: number, now: Date): Partial<Order> & { estimate
 });
 
 export type Change =
-  | { type: 'advance'; estimateMinutes?: number } // estimateMinutes es obligatorio al pasar a en preparación
+  // estimateMinutes es obligatorio al pasar a en preparación; orderNumber, al recoger o entregar.
+  | { type: 'advance'; estimateMinutes?: number; orderNumber?: string }
   | { type: 'cancel'; reason?: string }
   | { type: 'registerPayment' }
   | { type: 'updateEstimate'; minutes: number };
 
 export type ChangeError =
   | 'not_found' | 'stale_version' | 'not_allowed' | 'invalid_transition'
-  | 'terminal' | 'reason_required' | 'payment_required' | 'invalid_estimate';
+  | 'terminal' | 'reason_required' | 'payment_required' | 'invalid_estimate' | 'number_mismatch';
 
 export type ChangeResult =
   | { ok: true; order: Order }
@@ -32,6 +33,12 @@ export type ChangeResult =
 
 const fail = (error: ChangeError, message: string, current?: Order): ChangeResult =>
   ({ ok: false, error, message, current });
+
+// El número se compara como lo dicta el estudiante: sin numeral, espacios ni mayúsculas.
+export const sameOrderNumber = (typed: unknown, id: string) =>
+  typeof typed === 'string' && typed.replace(/[#\s]/g, '').toUpperCase() === id.toUpperCase();
+
+const isFinal = (status: Order['status']) => status === 'collected' || status === 'delivered';
 
 const isOwner = (order: Order, actor: Actor) =>
   (actor.role === 'student' && order.studentId === actor.id) ||
@@ -88,6 +95,7 @@ export function applyChange(
   }
 
   if (change.type === 'registerPayment') {
+    if (order.paymentMethod !== 'cash') return fail('invalid_transition', 'Solo los pedidos en efectivo registran el pago en el restaurante.', order);
     if (order.paid) return fail('invalid_transition', 'El pago ya está registrado.', order);
     return done({ paid: true });
   }
@@ -106,8 +114,11 @@ export function applyChange(
   if (next === 'preparing' && !isValidEstimate(change.estimateMinutes)) {
     return fail('invalid_estimate', ESTIMATE_MESSAGE, order);
   }
-  if (next === 'collected' && !(order.paid || order.total === 0)) {
+  if (isFinal(next) && !(order.paid || order.total === 0)) {
     return fail('payment_required', 'Registra el pago antes de confirmar la entrega.', order);
+  }
+  if (isFinal(next) && !sameOrderNumber(change.orderNumber, order.id)) {
+    return fail('number_mismatch', 'El número no coincide con el que muestra el estudiante.', order);
   }
   return done({
     status: next,
@@ -118,7 +129,7 @@ export function applyChange(
 
 // Qué puede hacer este actor con este pedido (usa las mismas reglas de arriba).
 export function allowedActions(order: Order, actor: Actor) {
-  const adv = applyChange(order, { type: 'advance', estimateMinutes: MIN_ESTIMATE }, actor, order.version);
+  const adv = applyChange(order, { type: 'advance', estimateMinutes: MIN_ESTIMATE, orderNumber: order.id }, actor, order.version);
   const can = applyChange(order, { type: 'cancel', reason: 'probe' }, actor, order.version);
   const upd = applyChange(order, { type: 'updateEstimate', minutes: MIN_ESTIMATE }, actor, order.version);
   const needsPayment = !adv.ok && adv.error === 'payment_required';
@@ -126,6 +137,7 @@ export function allowedActions(order: Order, actor: Actor) {
     canAdvance: adv.ok,
     nextStatus: adv.ok ? adv.order.status : null,
     needsEstimate: adv.ok && adv.order.status === 'preparing',
+    needsNumber: adv.ok && isFinal(adv.order.status),
     canUpdateEstimate: upd.ok,
     canCancel: can.ok,
     cancelNeedsReason: actor.role !== 'student',

@@ -84,3 +84,40 @@ describe('OrderActions: según el rol', () => {
     expect(screen.getByRole('button', { name: 'Cancelar pedido' })).toBeTruthy();
   });
 });
+// RF-09, RF-18 · El restaurante registra el efectivo y finaliza con el número que muestra el estudiante.
+describe('OrderActions: efectivo y número al finalizar (restaurante)', () => {
+  const numberField = () => screen.getByLabelText('Número de pedido que muestra el estudiante');
+
+  it('con efectivo pendiente solo ofrece registrar el pago', async () => {
+    const { repo, get } = setup();
+    await render(<OrderActions order={get('UC1027')} actor={MOCK_ACTORS.restaurant} repository={repo} />);
+    expect(screen.getByText('Registra el pago antes de confirmar la entrega.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Registrar pago' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirmar entrega' })).toBeNull();
+  });
+
+  it('tras registrar el efectivo, un número distinto no finaliza y el correcto sí', async () => {
+    const { repo, get } = setup();
+    const view = await render(<OrderActions order={get('UC1027')} actor={MOCK_ACTORS.restaurant} repository={repo} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Registrar pago' }));
+    await waitFor(() => expect(get('UC1027').paid).toBe(true));
+    await view.rerender(<OrderActions order={get('UC1027')} actor={MOCK_ACTORS.restaurant} repository={repo} />);
+    await fireEvent.changeText(numberField(), 'UC9999');
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirmar entrega' }));
+    expect(screen.getByText('El número no coincide con el que muestra el estudiante.')).toBeTruthy();
+    expect(get('UC1027').status).toBe('ready');
+    await fireEvent.changeText(numberField(), '#uc1027');
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirmar entrega' }));
+    await waitFor(() => expect(get('UC1027').status).toBe('collected'));
+  });
+
+  it('en salón la entrega final también pide el número y lo envía al servicio', async () => {
+    const { repo, get } = setup();
+    for (const _ of [1, 2]) await repo.change('UC1026', { type: 'advance' }, MOCK_ACTORS.restaurant, get('UC1026').version);
+    expect(get('UC1026').status).toBe('on_the_way');
+    await render(<OrderActions order={get('UC1026')} actor={MOCK_ACTORS.restaurant} repository={repo} />);
+    await fireEvent.changeText(numberField(), 'UC1026');
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirmar entrega' }));
+    await waitFor(() => expect(get('UC1026').status).toBe('delivered'));
+  });
+});

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../constants/theme';
 import { Order } from '../types/domain';
-import { Actor, Change, MAX_ESTIMATE, MIN_ESTIMATE, allowedActions, isValidEstimate } from '../services/orders/changeOrder';
+import { Actor, Change, MAX_ESTIMATE, MIN_ESTIMATE, allowedActions, isValidEstimate, sameOrderNumber } from '../services/orders/changeOrder';
 import type { OrderRepository } from '../services/orders/orderRepository';
 import { serverOrderRepository } from '../services/orders/serverOrderRepository';
 import { statusLabel } from '../services/orders/statusFlow';
@@ -12,7 +12,7 @@ const parseMinutes = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.
 
 function advanceLabel(order: Order, next: Order['status']) {
   if (next === 'preparing') return 'Iniciar preparación';
-  if (next === 'collected') return 'Confirmar entrega';
+  if (next === 'collected' || next === 'delivered') return 'Confirmar entrega';
   return `Marcar: ${statusLabel(next, order.mode)}`;
 }
 
@@ -48,8 +48,10 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
   }
 
   function advance() {
-    if (a.nextStatus === 'collected' && code.trim().toUpperCase() !== order.id.toUpperCase()) {
-      setMessage('El número no coincide con el que muestra el estudiante.');
+    // RF-18 · Se entrega solo al estudiante que muestra este número; el servicio también lo comprueba.
+    if (a.needsNumber) {
+      if (!sameOrderNumber(code, order.id)) { setMessage('El número no coincide con el que muestra el estudiante.'); return; }
+      run({ type: 'advance', orderNumber: code });
       return;
     }
     if (a.needsEstimate) {
@@ -90,7 +92,7 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
 
       {a.canAdvance && a.nextStatus && !cancelling && (
         <>
-          {a.nextStatus === 'collected' && (
+          {a.needsNumber && (
             <TextInput
               value={code} onChangeText={setCode} autoCapitalize="characters"
               placeholder="Número de pedido que muestra el estudiante"
