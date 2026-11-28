@@ -89,10 +89,12 @@ export function validateStoredCart(input: unknown): StoredCart {
 
 // La versión es la del carrito que el dispositivo tenía a la vista: si otro
 // dispositivo guardó después, el servicio rechaza el cambio en lugar de pisarlo.
+// RF-24 · `revisado: true` indica que el estudiante vio y aceptó los precios actuales (promociones incluidas).
 export function validateCartSave(input: unknown) {
-  const { version, ...cart } = (input ?? {}) as Record<string, unknown>;
+  const { version, revisado, ...cart } = (input ?? {}) as Record<string, unknown>;
   if (!Number.isInteger(version) || (version as number) < 0) throw new Error('Actualiza el carrito antes de guardar.');
-  return { cart: validateStoredCart(cart), version: version as number };
+  if (revisado !== undefined && typeof revisado !== 'boolean') throw new Error('Revisa los datos del carrito.');
+  return { cart: validateStoredCart(cart), version: version as number, ...(revisado ? { revisado: true as const } : {}) };
 }
 
 // Un solo redondeo por línea, al peso más cercano y con medio peso hacia arriba.

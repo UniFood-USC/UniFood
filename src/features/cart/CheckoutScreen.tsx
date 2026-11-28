@@ -25,15 +25,16 @@ export default function CheckoutScreen({ service }: { service: Service }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [order, setOrder] = useState<Order | null>(null);
+  const [needsReview, setNeedsReview] = useState(false);   // RF-24: una promoción cambió; el carrito se revisa antes de cobrar
   const attemptKey = useRef(newKey());
 
   async function confirm() {
     if (busy) return;
-    setBusy(true); setMessage('');
+    setBusy(true); setMessage(''); setNeedsReview(false);
     try {
       const result = await service('checkout/place', { attemptKey: attemptKey.current, method });
       if (result.codigo === 'OK') setOrder((result.datos as { order: Order }).order);
-      else { setMessage(result.mensaje); attemptKey.current = newKey(); }
+      else { setMessage(result.mensaje); setNeedsReview(result.codigo === 'REQUIERE_REVISION'); attemptKey.current = newKey(); }
     } catch {
       setMessage('No pudimos confirmar si se creó el pedido. Revisa la conexión y vuelve a pulsar Confirmar: no se cobrará dos veces.');
     } finally { setBusy(false); }
@@ -66,6 +67,9 @@ export default function CheckoutScreen({ service }: { service: Service }) {
       {method === option.value && <Feather name="check-circle" size={20} color={colors.primary} accessible={false} />}
     </Pressable>)}
     {!!message && <Text accessibilityRole="alert" style={styles.message}>{message}</Text>}
+    {needsReview && <Pressable accessibilityRole="button" accessibilityLabel="Volver al carrito" onPress={() => router.replace('/student/cart')} style={styles.link}>
+      <Text style={styles.linkText}>Volver al carrito</Text>
+    </Pressable>}
     <Pressable accessibilityRole="button" accessibilityLabel="Confirmar pedido" accessibilityState={{ disabled: busy }} disabled={busy}
       onPress={() => { void confirm(); }} style={[styles.button, busy && styles.dimmed]}>
       <Text style={styles.buttonText}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</Text>
