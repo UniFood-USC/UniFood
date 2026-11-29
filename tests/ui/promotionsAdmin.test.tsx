@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import PromotionsAdminScreen from '../../src/features/admin/PromotionsAdminScreen';
 import { response } from '../../src/domain/response';
+import { PORCENTAJE_INVALIDO } from '../../src/domain/promotions';
 
 // RF-24 · Pantalla del catálogo administrativo.
 const diez = { id: 'p10', nombre: 'Martes', porcentaje: 10, activa: true, version: 1 };
@@ -36,7 +37,7 @@ test.each(['4', '91', '10,5', '12.5', 'diez', ''])('rechaza %p sin llamar al ser
   await abrirNueva();
   await fireEvent.changeText(screen.getByLabelText('Porcentaje de descuento'), texto);
   await fireEvent.press(screen.getByRole('button', { name: 'Guardar promoción' }));
-  expect(await screen.findByText(/entero de 5 a 90/)).toBeTruthy();
+  expect(await screen.findByText(PORCENTAJE_INVALIDO)).toBeTruthy();
   expect(service).not.toHaveBeenCalledWith('promotions/save', expect.anything());
 });
 
