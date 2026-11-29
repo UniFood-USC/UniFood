@@ -13,6 +13,9 @@ export async function seedMenus() {
   }
   if (!getApps().length) initializeApp({ projectId: 'demo-unifood' });
   const db = getFirestore();
+  // RF-24 · Catálogo, asignaciones y bloqueos de promociones también se reinician: así los productos demo vuelven a
+  // mostrar sus promociones de ejemplo (campo `promocion`) y el seed sigue siendo repetible.
+  for (const coleccion of ['asignacionesPromocion', 'bloqueosPromocion', 'promociones']) await db.recursiveDelete(db.collection(coleccion));
   for (const [restaurantId, productos] of Object.entries(menusDemo)) {
     // Se reemplaza el menú completo para que el seed sea repetible.
     await db.recursiveDelete(db.collection(`restaurantes/${restaurantId}/productos`));

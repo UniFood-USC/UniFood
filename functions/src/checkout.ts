@@ -2,6 +2,8 @@ import { adminServices } from './firebase';
 import { checkedIdentity } from './identity';
 import { attemptId, refundInTransaction, registerAttempt, simulatePayment, type PurchaseAttempt } from './payments';
 import { materializeNotices } from './notifications';
+import { cargarPromociones, conPromociones } from './promotions';
+import { productosConCambioDePromocion, REVISAR_PROMOCION } from '../../src/domain/promotions';
 import { response } from '../../src/domain/response';
 import { createClock } from '../../src/domain/clock';
 import { cartTotals, toProduct, type CartLine, type StoredCart } from '../../src/domain/cart';
@@ -38,12 +40,20 @@ export async function placeOrder(authorization: string | undefined, input: unkno
   const open = restaurant.exists ? aRestaurantePublico({ id: restaurantId, data: restaurant.data() as Partial<RestauranteDoc> }, now) : null;
   if (!open?.disponible) return response('RESTAURANTE_CERRADO', 'El restaurante no está atendiendo ahora. Intenta en su horario.');
   const lines: CartLine[] = [];
+  // RF-24 · Las promociones se resuelven en este instante, con las asignaciones y el catálogo vigentes.
+  const promotions = await cargarPromociones(db, restaurantId);
   for (const { productId, quantity } of cart.lines) {
     const snapshot = await db.doc(`restaurantes/${restaurantId}/productos/${productId}`).get();
-    const product = snapshot.exists ? aProductoMenu({ id: productId, data: snapshot.data() as Partial<ProductoDoc> }, now) : null;
+    const [stored] = snapshot.exists ? conPromociones([{ id: productId, data: snapshot.data() as Partial<ProductoDoc> }], promotions, now) : [];
+    const product = stored ? aProductoMenu(stored, now) : null;
     if (!product?.disponible) return response('REQUIERE_REVISION', 'Un producto del carrito ya no está disponible. Revisa tu carrito.');
     const { name, priceCOP, discountPercent } = toProduct(restaurantId, product);
     lines.push({ productId, name, priceCOP, quantity, discountPercent });
+  }
+  // RF-24 · Si una promoción cambió o venció desde que el estudiante aceptó los precios de su carrito, no se cobra: debe revisarlo.
+  const seen = cartData?.descuentos;
+  if (productosConCambioDePromocion(seen, Object.fromEntries(lines.map(line => [line.productId, line.discountPercent]))).length) {
+    return response('REQUIERE_REVISION', REVISAR_PROMOCION);
   }
   const { totalCOP } = cartTotals(lines);
   const quotedVersion = Number(cartData?.version ?? 0);
@@ -76,7 +86,7 @@ export async function placeOrder(authorization: string | undefined, input: unkno
     tx.set(counterRef, { next: number + 1 });
     tx.update(attemptRef, { orderId: order.id });
     if (stored.paymentId) tx.update(db.doc(`paymentMovements/${stored.paymentId}`), { orderId: order.id });
-    tx.set(cartRef, { userId: actor.id, restaurantId: null, lines: [], version: quotedVersion + 1, updatedAt: at });
+    tx.set(cartRef, { userId: actor.id, restaurantId: null, lines: [], descuentos: {}, version: quotedVersion + 1, updatedAt: at });
     return response('OK', 'Pedido confirmado.', { order, created: true });
   });
   if (result.codigo !== 'OK' || !result.datos) return result;

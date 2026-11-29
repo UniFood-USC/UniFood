@@ -8,6 +8,7 @@ import {
 } from '../../domain/productManagement';
 import { ProductImage } from '../student/menu/ProductImage';
 import { pickImage as pickImageDefault, type ImagenElegida } from './pickImage';
+import ProductPromotions from './ProductPromotions';
 import type { ProductService } from './productService';
 
 // RF-16 · Gestión de productos del restaurante: lista de su menú, crear, editar, marcar agotado/disponible y retirar.
@@ -23,6 +24,7 @@ export default function ProductsScreen({ service, pickImage = pickImageDefault }
   const [modo, setModo] = useState<Modo>({ tipo: 'lista' });
   const [retirando, setRetirando] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [promocionando, setPromocionando] = useState<ProductoPropio | null>(null);   // RF-24
   const mounted = useRef(true);
 
   const cargar = useCallback(() => service('products/list', {}).then(result => {
@@ -78,6 +80,8 @@ export default function ProductsScreen({ service, pickImage = pickImageDefault }
     finally { if (mounted.current) setOcupado(null); }
   };
 
+  if (promocionando) return <ProductPromotions service={service} producto={promocionando} onClose={() => setPromocionando(null)} />;
+
   if (modo.tipo === 'formulario') {
     return <ProductForm
       key={modo.producto?.id ?? 'nuevo'} service={service} pickImage={pickImage} producto={modo.producto} erroresIniciales={modo.errores}
@@ -119,6 +123,7 @@ export default function ProductsScreen({ service, pickImage = pickImageDefault }
             <Pressable accessibilityRole="button" accessibilityLabel={producto.disponible ? `Marcar ${producto.nombre} como agotado` : `Marcar ${producto.nombre} como disponible`} disabled={ocupado === producto.id} onPress={() => void cambiarEstado(producto)} style={styles.secondary}>
               <Text style={styles.secondaryText}>{producto.disponible ? 'Marcar agotado' : 'Marcar disponible'}</Text>
             </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Promociones de ${producto.nombre}`} disabled={ocupado === producto.id} onPress={() => { setAviso(null); setPromocionando(producto); }} style={styles.secondary}><Text style={styles.secondaryText}>Promoción</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Retirar ${producto.nombre} del menú`} disabled={ocupado === producto.id} onPress={() => setRetirando(producto.id)} style={styles.secondary}><Text style={styles.dangerLink}>Retirar</Text></Pressable>
           </View>}
       </View>)}
