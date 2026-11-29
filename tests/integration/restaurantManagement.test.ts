@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { before, test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { getFirestore } from 'firebase-admin/firestore';
 import { seedDemo } from '../../scripts/seed';
 
@@ -20,6 +20,12 @@ type Vista = { id: string; estado: string; version: number; condicion: string; m
 const lista = async (admin: string) => (await post('restaurants/admin-list', {}, admin)).datos.restaurantes as Vista[];
 
 before(async () => { assert.equal(process.env.GCLOUD_PROJECT, 'demo-unifood'); await seedDemo(); });
+// Los restaurantes que registra esta prueba no deben quedar en el listado de las siguientes.
+after(async () => {
+  const db = getFirestore();
+  for (const doc of (await db.collection('restaurantes').where('nombre', '==', 'Café del Sol').get()).docs) await db.recursiveDelete(doc.ref);
+  await seedDemo();
+});
 
 test('RF-22: el registro queda pendiente, no aparece ante estudiantes y la cuenta puede preparar su información', async () => {
   const correo = `${unico()}@cualquier-dominio.com`;

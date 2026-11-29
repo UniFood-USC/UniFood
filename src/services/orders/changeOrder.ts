@@ -83,8 +83,10 @@ export function applyChange(
     }
     // Reembolso simulado: total pagado, una sola vez.
     const refund = order.refund ?? (order.paid ? { amount: order.total, at: iso } : undefined);
+    // Sin motivo o sin pago no se guardan campos vacíos: Firestore rechaza los valores indefinidos.
     return done({
-      status: 'cancelled', cancelledBy: actor.role, cancelReason: reason, refund,
+      status: 'cancelled', cancelledBy: actor.role,
+      ...(reason ? { cancelReason: reason } : {}), ...(refund ? { refund } : {}),
       statusHistory: { ...order.statusHistory, cancelled: iso },
     });
   }

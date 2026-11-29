@@ -47,7 +47,7 @@ before(async () => {
   assert.equal(process.env.GCLOUD_PROJECT, 'demo-unifood');
   await seedDemo();
   const db = getFirestore();
-  await Promise.all(['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante', 'pedido-efectivo-salon'].map(id => db.doc(`orders/${id}`).delete()));
+  await Promise.all(['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante', 'pedido-efectivo-salon', 'pedido-efectivo-cancelar'].map(id => db.doc(`orders/${id}`).delete()));
   await db.doc('orders/pedido-estudiante').set(order());
   await db.doc('orders/pedido-otro-estudiante').set(order({ id: 'pedido-otro-estudiante', studentId: 'otro-estudiante' }));
   await db.doc('orders/pedido-otro-restaurante').set(order({
@@ -55,6 +55,7 @@ before(async () => {
     studentId: 'otro-estudiante',
     restaurantId: 'rest-pizza',
   }));
+  await db.doc('orders/pedido-efectivo-cancelar').set(order({ id: 'pedido-efectivo-cancelar', paymentMethod: 'cash', paid: false, total: 9000 }));
   await db.doc('orders/pedido-efectivo-salon').set(order({
     id: 'pedido-efectivo-salon', mode: 'delivery', status: 'on_the_way', paymentMethod: 'cash', paid: false, total: 18000,
   }));
@@ -154,4 +155,15 @@ test('RF-18: el número de pedido enviado debe ser texto corto', async () => {
   const restaurant = await token('restaurant@example.test');
   const result = await post('orders/change', { id: 'pedido-otro-estudiante', change: { type: 'advance', orderNumber: 123 }, expectedVersion: 1 }, restaurant);
   assert.equal(result.codigo, 'VALIDACION');
+});
+
+test('RF-18: cancelar un pedido sin pagar no genera reembolso y se guarda sin campos vacíos', async () => {
+  const student = await token('student@usc.edu.co');
+  const cancelled = await post('orders/change', { id: 'pedido-efectivo-cancelar', change: { type: 'cancel' }, expectedVersion: 1 }, student);
+  assert.equal(cancelled.codigo, 'OK');
+  assert.equal(cancelled.datos.result.ok, true);
+  const stored = (await getFirestore().doc('orders/pedido-efectivo-cancelar').get()).data();
+  assert.equal(stored?.status, 'cancelled');
+  assert.equal('refund' in (stored ?? {}), false);
+  assert.equal('cancelReason' in (stored ?? {}), false);
 });
