@@ -8,7 +8,7 @@ import { cargarPromociones, conPromociones } from './promotions';
 import { productosConCambioDePromocion, REVISAR_PROMOCION } from '../../src/domain/promotions';
 import { response } from '../../src/domain/response';
 import { createClock } from '../../src/domain/clock';
-import { cartTotals, toProduct, type CartLine, type StoredCart } from '../../src/domain/cart';
+import { cartTotals, formatCOP, toProduct, type CartLine, type StoredCart } from '../../src/domain/cart';
 import { aProductoMenu } from '../../src/domain/menu';
 import { aRestaurantePublico } from '../../src/domain/restaurants';
 import type { ProductoDoc } from '../../src/types/Menu';
@@ -26,7 +26,7 @@ export async function placeOrder(authorization: string | undefined, input: unkno
   const actor = await checkedIdentity(authorization, {});
   if (actor.role !== 'student') return response('NO_AUTORIZADO', 'Solo los estudiantes confirman compras.');
   const data = (input ?? {}) as Record<string, unknown>;
-  if (Object.keys(data).some(key => !['attemptKey', 'method', 'mode', 'destino', 'scheduledFor'].includes(key)) || typeof data.attemptKey !== 'string'
+  if (Object.keys(data).some(key => !['attemptKey', 'method', 'mode', 'destino', 'scheduledFor', 'totalEsperado'].includes(key)) || typeof data.attemptKey !== 'string'
     || (data.mode !== undefined && data.mode !== 'pickup' && data.mode !== 'delivery')) return response('VALIDACION', 'Revisa los datos de la compra.');
   const mode = data.mode === 'delivery' ? 'delivery' : 'pickup';
   const { db } = adminServices();
@@ -80,6 +80,10 @@ export async function placeOrder(authorization: string | undefined, input: unkno
     return response('REQUIERE_REVISION', REVISAR_PROMOCION);
   }
   const { totalCOP } = cartTotals(lines, deliveryFeeCOP);
+  // RF-08 · Si el precio o la promoción cambiaron desde que el estudiante revisó, no se cobra: se pide revisar.
+  if (typeof data.totalEsperado === 'number' && data.totalEsperado !== totalCOP) {
+    return response('REQUIERE_REVISION', `El total cambió de ${formatCOP(data.totalEsperado)} a ${formatCOP(totalCOP)}. Revisa tu compra y vuelve a confirmar.`, { totalCOP });
+  }
   const quotedVersion = Number(cartData?.version ?? 0);
   const method = totalCOP > 0 ? data.method : null;
   const quoteId = [`cart_${restaurantId}`, mode, destino?.salon, scheduledFor].filter(Boolean).join('_');
@@ -92,11 +96,17 @@ export async function placeOrder(authorization: string | undefined, input: unkno
 
   const result = await db.runTransaction(async tx => {
     const counterRef = db.doc('counters/orders');
-    const [attemptSnapshot, cartSnapshot, counterSnapshot, conteo] = await Promise.all([
+    const [attemptSnapshot, cartSnapshot, counterSnapshot, conteo, profileSnapshot] = await Promise.all([
       tx.get(attemptRef), tx.get(cartRef), tx.get(counterRef), scheduledFor ? ocupados(db, restaurantId, tx) : Promise.resolve({} as Record<string, number>),
+      tx.get(db.doc(`users/${actor.id}`)),
     ]);
     const stored = attemptSnapshot.data() as PurchaseAttempt;
     if (stored.orderId) return response('OK', 'Pedido confirmado.', { order: (await tx.get(db.doc(`orders/${stored.orderId}`))).data() as Order, created: false });
+    // RF-09 · Si la cuenta se suspendió o eliminó durante el pago, no se confirma y el pago simulado se reembolsa.
+    if (profileSnapshot.data()?.state !== 'active') {
+      if (stored.paymentId) await refundInTransaction(tx, db, stored.paymentId, { reason: 'La cuenta dejó de estar activa durante el pago.' });
+      return response('ACCESO_BLOQUEADO', 'Tu cuenta no está activa. No se confirmó el pedido y no se cobró.');
+    }
     // RF-26: el último lugar del intervalo lo toma una sola compra; la otra se reembolsa si pagó.
     if (scheduledFor && (conteo[scheduledFor] ?? 0) >= config.cupoProgramados) {
       if (stored.paymentId) await refundInTransaction(tx, db, stored.paymentId, { reason: 'El horario se llenó durante el pago.' });
@@ -130,4 +140,19 @@ export async function placeOrder(authorization: string | undefined, input: unkno
     if (recipients.length) await materializeNotices({ id: `new_order-${order.id}`, kind: 'new_order', orderId: order.id, orderNumber: order.id, recipients, occurredAt: order.createdAt });
   }
   return response('OK', 'Pedido confirmado.', { order });
+}
+
+// RF-10 · Confirmación incierta: si se perdió la respuesta, la app consulta por la misma clave y recibe el pedido
+// creado o null (entonces puede reintentar con esa misma clave sin duplicar).
+export async function readAttemptStatus(authorization: string | undefined, input: unknown) {
+  const actor = await checkedIdentity(authorization, {});
+  if (actor.role !== 'student') return response('NO_AUTORIZADO', 'Solo los estudiantes consultan sus compras.');
+  const data = (input ?? {}) as Record<string, unknown>;
+  if (Object.keys(data).some(key => key !== 'attemptKey') || typeof data.attemptKey !== 'string' || !data.attemptKey || data.attemptKey.includes('/') || data.attemptKey.length > 120) {
+    return response('VALIDACION', 'Indica la compra que quieres consultar.');
+  }
+  const { db } = adminServices();
+  const attempt = (await db.doc(`purchaseAttempts/${attemptId(actor.id, data.attemptKey)}`).get()).data() as PurchaseAttempt | undefined;
+  const order = attempt?.orderId ? (await db.doc(`orders/${attempt.orderId}`).get()).data() ?? null : null;
+  return response('OK', order ? 'Pedido encontrado.' : 'La compra no se creó.', { order });
 }

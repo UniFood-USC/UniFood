@@ -172,8 +172,13 @@ export async function reviewRestaurant(authorization: string | undefined, input:
 // Cancela los pedidos activos de un restaurante y reembolsa los pagados, con las mismas reglas del cambio de pedido
 // de la administración (RF-18): el motivo es obligatorio y el reembolso es por el total pagado, una sola vez.
 // Cada pedido va en su transacción: si se interrumpe, repetir la acción completa los que faltan.
-export async function cancelActiveOrders(restaurantId: string, reason: string, actorId: string, { db = adminServices().db, now = () => new Date() }: Dependencies = {}) {
-  const snapshot = await db.collection('orders').where('restaurantId', '==', restaurantId).get();
+export async function cancelActiveOrders(restaurantId: string, reason: string, actorId: string, deps: Dependencies = {}) {
+  return cancelActiveOrdersBy('restaurantId', restaurantId, reason, actorId, deps);
+}
+
+// RF-18, RF-21 · Lo mismo para los pedidos activos de un estudiante suspendido o eliminado.
+export async function cancelActiveOrdersBy(field: 'restaurantId' | 'studentId', value: string, reason: string, actorId: string, { db = adminServices().db, now = () => new Date() }: Dependencies = {}) {
+  const snapshot = await db.collection('orders').where(field, '==', value).get();
   let cancelados = 0, reembolsados = 0, fallidos = 0;
   for (const doc of snapshot.docs) {
     if (!ESTADOS_ACTIVOS.includes(String(doc.data().status))) continue;
