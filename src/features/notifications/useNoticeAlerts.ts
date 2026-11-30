@@ -8,7 +8,8 @@ type Notify = (title: string, body: string) => Promise<void>;
 // RF-12, RF-17 · Mientras la app está abierta consulta la bandeja cada cierto tiempo y muestra
 // cada aviso nuevo como notificación del teléfono (funciona en Expo Go, iOS y Android).
 // Los avisos que ya existían al entrar no suenan; con la app cerrada no llega nada.
-export function useNoticeAlerts(service: Service, notify: Notify, intervalMs = 30000) {
+// Cada 5 s: un aviso nuevo aparece dentro del objetivo de 10 s (RNF-10) mientras la app está abierta.
+export function useNoticeAlerts(service: Service, notify: Notify, intervalMs = 5000) {
   useEffect(() => {
     let active = true;
     let seen: Set<string> | null = null;

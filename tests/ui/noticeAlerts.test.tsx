@@ -40,3 +40,13 @@ test('sin conexión no muestra nada ni se detiene, y al salir deja de consultar'
   await tick(5000);
   expect(service).toHaveBeenCalledTimes(calls);
 });
+
+test('RNF-10: por defecto un aviso nuevo aparece en menos de 10 segundos', async () => {
+  const service = jest.fn().mockResolvedValue(listing());
+  const notify = jest.fn(async () => undefined);
+  await renderHook(() => useNoticeAlerts(service, notify));
+  await tick(0);
+  service.mockResolvedValue(listing(notice('c', 'Nuevo pedido')));
+  await tick(9_000);
+  expect(notify).toHaveBeenCalledWith('Nuevo pedido', 'Nuevo pedido detalle');
+});
