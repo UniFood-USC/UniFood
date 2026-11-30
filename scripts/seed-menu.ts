@@ -1,6 +1,7 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { menusDemo, privado } from './menuDemoData';
+import { nombrePorDefecto } from '../src/domain/promotions';
 
 export { menusDemo };
 
@@ -13,13 +14,22 @@ export async function seedMenus() {
   }
   if (!getApps().length) initializeApp({ projectId: 'demo-unifood' });
   const db = getFirestore();
-  // RF-24 · Catálogo, asignaciones y bloqueos de promociones también se reinician: así los productos demo vuelven a
-  // mostrar sus promociones de ejemplo (campo `promocion`) y el seed sigue siendo repetible.
+  // RF-24 · Catálogo, asignaciones y bloqueos de promociones también se reinician para que el seed sea repetible.
   for (const coleccion of ['asignacionesPromocion', 'bloqueosPromocion', 'promociones']) await db.recursiveDelete(db.collection(coleccion));
   for (const [restaurantId, productos] of Object.entries(menusDemo)) {
     // Se reemplaza el menú completo para que el seed sea repetible.
     await db.recursiveDelete(db.collection(`restaurantes/${restaurantId}/productos`));
-    for (const { id, ...datos } of productos) await db.doc(`restaurantes/${restaurantId}/productos/${id}`).set({ ...datos, ...privado });
+    for (const { id, promocion, ...datos } of productos) {
+      await db.doc(`restaurantes/${restaurantId}/productos/${id}`).set({ ...datos, ...privado });
+      // RF-24 · Las promociones de ejemplo se crean como en la app: una del catálogo administrativo por porcentaje
+      // y su asignación al producto. Así el restaurante las ve en su panel y puede retirarlas.
+      if (!promocion) continue;
+      const promocionId = `demo-${promocion.porcentaje}`;
+      await db.doc(`promociones/${promocionId}`).set({ nombre: nombrePorDefecto(promocion.porcentaje), porcentaje: promocion.porcentaje, activa: true, version: 1 });
+      await db.collection('asignacionesPromocion').doc(`demo-${restaurantId}-${id}`).set({
+        promocionId, productId: id, restaurantId, desde: '2026-01-01T05:00:00.000Z', hasta: promocion.hasta ?? null, creadaEn: '2026-01-01T05:00:00.000Z',
+      });
+    }
   }
 }
 
