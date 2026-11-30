@@ -124,3 +124,32 @@ test('solo un administrador puede consultar todos los pedidos', async () => {
     assert.ok(ids.includes(id));
   }
 });
+
+test('el reporte general solo admite administradores y mantiene detalle y métricas bajo filtros combinados', async () => {
+  const db = getFirestore();
+  const admin = await token('admin1@usc.edu.co');
+  const student = await token('student@usc.edu.co');
+  await db.doc('orders/reporte-en-periodo').set(order({
+    id: 'reporte-en-periodo', restaurantId: 'rest-pizza', status: 'cancelled', total: 24000,
+    refund: { amount: 24000, at: '2026-10-13T04:30:00.000Z' },
+    createdAt: '2026-10-14T04:59:59.999Z', updatedAt: '2026-10-14T04:59:59.999Z',
+  }));
+  await db.doc('orders/reporte-fuera-periodo').set(order({
+    id: 'reporte-fuera-periodo', restaurantId: 'rest-pizza', status: 'cancelled',
+    createdAt: '2026-10-14T05:00:00.000Z', updatedAt: '2026-10-14T05:00:00.000Z',
+  }));
+
+  const denied = await post('admin/report', {}, student);
+  assert.equal(denied.codigo, 'NO_AUTORIZADO');
+
+  const result = await post('admin/report', {
+    dateFrom: '2026-10-13', dateTo: '2026-10-13',
+    restaurantIds: ['rest-burger', 'rest-pizza'], status: 'cancelled',
+  }, admin);
+  assert.equal(result.codigo, 'OK');
+  assert.deepEqual(result.datos.orders.map((item: Order) => item.id), ['reporte-en-periodo']);
+  assert.equal(result.datos.countsByStatus.cancelled, 1);
+  assert.equal(result.datos.salesAfterDiscounts, 0);
+  assert.equal(result.datos.refunds, 24000);
+  assert.deepEqual(result.datos.cancellations.map((item: Order) => item.id), ['reporte-en-periodo']);
+});
