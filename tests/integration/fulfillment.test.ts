@@ -132,7 +132,7 @@ test('RF-26: el restaurante recibe un recordatorio 30 minutos antes de un progra
   const { db } = adminServices();
   const restaurant = await login('restaurant@example.test');
   const now = new Date();
-  const soon = new Date(Math.ceil((now.getTime() + 20 * 60_000) / 900_000) * 900_000).toISOString();
+  const soon = new Date(now.getTime() + 20 * 60_000).toISOString(); // siempre dentro de los 30 minutos
   await db.doc('orders/UCPROGRAMADO').set({ id: 'UCPROGRAMADO', studentId: 'demo-student', restaurantId: shop, mode: 'pickup', status: 'received', paymentMethod: 'card',
     total: 18000, paid: true, version: 1, scheduledFor: soon, createdAt: now.toISOString(), updatedAt: now.toISOString() });
   const titles = async () => (await post('notifications/list', {}, restaurant)).datos.notices.filter((n: { title: string }) => n.title === 'Pedido programado');
