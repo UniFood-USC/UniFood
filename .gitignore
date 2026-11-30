@@ -54,3 +54,5 @@ functions/lib/
 .firebase/
 coverage/
 compose.yaml
+
+firebase-export-*/

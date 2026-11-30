@@ -1,5 +1,7 @@
-import { ComingSoon } from '../../components/ComingSoon';
+import PromotionsAdminScreen from '../../features/admin/PromotionsAdminScreen';
+import { callService } from '../../services/client';
 
+// RF-24 · Catálogo administrativo de promociones.
 export default function Route() {
-  return <ComingSoon description="Aquí crearás y administrarás las promociones y descuentos." />;
+  return <PromotionsAdminScreen service={callService} />;
 }

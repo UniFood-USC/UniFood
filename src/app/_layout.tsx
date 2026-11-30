@@ -15,13 +15,16 @@ function Navigator() {
     <Stack.Screen name="index" options={{ headerShown: false }} />
     <Stack.Screen name="login" options={{ headerShown: false }} />
     <Stack.Screen name="register" options={{ title: 'Crear cuenta', headerShown: false }} />
+    <Stack.Screen name="register-restaurant" options={{ headerShown: false }} />
     <Stack.Screen name="recover" options={{ headerShown: false }} />
     <Stack.Screen name="reset" options={{ headerShown: false }} />
     <Stack.Protected guard={identity?.role === 'student'}>
       <Stack.Screen name="student" options={{ headerShown: false }} />
-      <Stack.Screen name="order/[id]" />
       <Stack.Screen name="orders" />
+      <Stack.Screen name="checkout" options={{ title: 'Método de pago' }} />
       <Stack.Screen name="restaurants" />
+      <Stack.Screen name="menu/[restaurantId]" options={{ headerShown: false }} />
+      <Stack.Screen name="product/[productId]" options={{ headerShown: false }} />
     </Stack.Protected>
     <Stack.Protected guard={identity?.role === 'restaurant'}>
       <Stack.Screen name="restaurant" options={{ headerShown: false }} />
@@ -29,6 +32,10 @@ function Navigator() {
     </Stack.Protected>
     <Stack.Protected guard={identity?.role === 'student' || identity?.role === 'restaurant'}>
       <Stack.Screen name="notifications" options={{ title: 'Avisos' }} />
+    </Stack.Protected>
+    {/* El seguimiento lo abren los tres roles; el servicio solo entrega pedidos que les corresponden. */}
+    <Stack.Protected guard={!!identity}>
+      <Stack.Screen name="order/[id]" />
     </Stack.Protected>
     <Stack.Protected guard={identity?.role === 'admin'}>
       <Stack.Screen name="admin" options={{ headerShown: false }} />
