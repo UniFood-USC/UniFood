@@ -11,6 +11,7 @@ import { serverOrderRepository } from '../../../services/orders/serverOrderRepos
 import { statusLabel } from '../../../services/orders/statusFlow';
 import { useOrderTracking } from './useOrderTracking';
 import { useSession } from '../../identity/SessionProvider';
+import { OrderLogistics } from '../../fulfillment/OrderLogistics';
 
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
@@ -61,6 +62,8 @@ export default function OrderTrackingScreen({
           </Text>
         </View>
       )}
+
+      <OrderLogistics order={order} ocultarProgramacion={scheduledWaiting} />
 
       {cancelled ? (
         <View style={styles.card}>

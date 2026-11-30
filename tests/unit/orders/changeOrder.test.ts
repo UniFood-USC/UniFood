@@ -15,7 +15,7 @@ describe('recogida: secuencia y pago', () => {
   it('avanza sin saltos, sube la versión y no pasa de recogido', () => {
     let o = make();
     for (const [status, version] of [['preparing', 1], ['ready', 2], ['collected', 3]] as const) {
-      const r = applyChange(o, { type: 'advance', estimateMinutes: 20 }, restaurant, o.version);
+      const r = applyChange(o, { type: 'advance', estimateMinutes: 20, orderNumber: 'UC1' }, restaurant, o.version);
       expect(r.ok).toBe(true);
       if (r.ok) { expect(r.order.status).toBe(status); expect(r.order.version).toBe(version); o = r.order; }
     }
@@ -25,7 +25,7 @@ describe('recogida: secuencia y pago', () => {
   it('exige pago registrado o importe cero para entregar', () => {
     const r = applyChange(make({ status: 'ready', paid: false }), { type: 'advance' }, restaurant, 0);
     expect(r.ok === false && r.error).toBe('payment_required');
-    expect(applyChange(make({ status: 'ready', paid: false, total: 0 }), { type: 'advance' }, restaurant, 0).ok).toBe(true);
+    expect(applyChange(make({ status: 'ready', paid: false, total: 0 }), { type: 'advance', orderNumber: 'UC1' }, restaurant, 0).ok).toBe(true);
   });
 
   it('solo avanza el restaurante dueño del pedido', () => {
@@ -84,5 +84,50 @@ describe('carrera cancelación vs preparación (misma versión)', () => {
     const cancel = applyChange(prep.order, { type: 'cancel' }, student, 0);
     expect(cancel.ok === false && cancel.error).toBe('stale_version');
     expect(cancel.ok === false && cancel.current?.status).toBe('preparing');
+  });
+});
+// RF-09, RF-18 · Efectivo y finalización: el restaurante registra el efectivo y finaliza solo con
+// el número que muestra el estudiante y el pago resuelto (o total cero), en recogida y en salón.
+describe('efectivo y número de pedido al finalizar', () => {
+  const cash = (o: Partial<Order> = {}) => make({ paymentMethod: 'cash', paid: false, total: 18000, ...o });
+
+  it('en salón tampoco se entrega un pedido en efectivo sin pago registrado', () => {
+    const r = applyChange(cash({ mode: 'delivery', status: 'on_the_way' }), { type: 'advance', orderNumber: 'UC1' }, restaurant, 0);
+    expect(r.ok === false && r.error).toBe('payment_required');
+  });
+
+  it('finalizar exige el número que muestra el estudiante', () => {
+    for (const o of [make({ status: 'ready' }), make({ mode: 'delivery', status: 'on_the_way' })]) {
+      const missing = applyChange(o, { type: 'advance' }, restaurant, 0);
+      expect(missing.ok === false && missing.error).toBe('number_mismatch');
+      const wrong = applyChange(o, { type: 'advance', orderNumber: 'UC2' }, restaurant, 0);
+      expect(wrong.ok === false && wrong.error).toBe('number_mismatch');
+      expect(wrong.ok === false && wrong.current?.status).toBe(o.status);
+    }
+  });
+
+  it('el número se compara sin numeral, espacios ni mayúsculas', () => {
+    const r = applyChange(make({ status: 'ready' }), { type: 'advance', orderNumber: ' #uc1 ' }, restaurant, 0);
+    expect(r.ok && r.order.status).toBe('collected');
+  });
+
+  it('los pasos intermedios no piden número', () => {
+    expect(applyChange(make({ status: 'preparing' }), { type: 'advance' }, restaurant, 0).ok).toBe(true);
+    expect(applyChange(make({ mode: 'delivery', status: 'ready' }), { type: 'advance', transitMinutes: 10 }, restaurant, 0).ok).toBe(true);
+  });
+
+  it('con el efectivo registrado y el número correcto se entrega en salón', () => {
+    const paid = applyChange(cash({ mode: 'delivery', status: 'on_the_way' }), { type: 'registerPayment' }, restaurant, 0);
+    if (!paid.ok) throw new Error('debía registrar el pago');
+    const r = applyChange(paid.order, { type: 'advance', orderNumber: 'UC1' }, restaurant, paid.order.version);
+    expect(r.ok && r.order.status).toBe('delivered');
+  });
+
+  it('solo el restaurante registra el efectivo, y solo en pedidos en efectivo', () => {
+    expect(applyChange(cash(), { type: 'registerPayment' }, student, 0).ok).toBe(false);
+    expect(applyChange(cash(), { type: 'registerPayment' }, admin, 0).ok).toBe(false);
+    const card = applyChange(make({ paymentMethod: 'card', paid: false }), { type: 'registerPayment' }, restaurant, 0);
+    expect(card.ok === false && card.error).toBe('invalid_transition');
+    expect(applyChange(cash(), { type: 'registerPayment' }, restaurant, 0).ok).toBe(true);
   });
 });

@@ -10,15 +10,14 @@ import { readCart, saveCart } from './cart';
 import { placeOrder } from './checkout';
 import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { changeOrder, getOrder, listOrders } from './orders';
-import { readCart, saveCart } from './cart';
-import { listMenu } from './menu';
-import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { assignPromotion, listAssignments, listPromotions, retireAssignment, savePromotion, setPromotionState } from './promotions';
 import { listOwnProducts, readPhoto, removeProduct, saveProduct, uploadPhoto } from './productManagement';
 import {
   changeRestaurantState, listRestaurantsAdmin, readOwnRestaurant, registerRestaurant, resubmitRestaurant, reviewRestaurant, saveClosure,
   saveOwnInfo, saveSchedule, updateRestaurantAdmin,
 } from './restaurantManagement';
+import { checkoutOptions, listDestinations, readFulfillment, saveDestination, saveFulfillment } from './fulfillment';
+import { changeCommentVisibility, listForModeration, listPublicRatings, listRatingSummaries, readOwnRating, saveOwnRating } from './ratings';
 
 initializeApp();
 
@@ -45,18 +44,6 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
   if (request.path === '/register') { reply.json(await registerStudent(request.body)); return; }
   if (request.path === '/recovery/request') { reply.json(await requestRecovery(request.body)); return; }
   if (request.path === '/recovery/complete') { reply.json(await completeRecovery(request.body)); return; }
-  if (['/identity', '/profile', '/users/create', '/users/list', '/users/update', '/users/state', '/users/delete', '/restaurants/list', '/menu/list', '/cart/get', '/cart/save', '/notifications/list', '/devices/register', '/devices/unregister', '/orders/list', '/orders/get', '/orders/change'].includes(request.path)) {
-    try {
-      const result = request.path === '/restaurants/list' ? await listRestaurants(request.headers.authorization)
-        : request.path === '/menu/list' ? await listMenu(request.headers.authorization, request.body)
-        : request.path === '/cart/get' ? await readCart(request.headers.authorization)
-        : request.path === '/cart/save' ? await saveCart(request.headers.authorization, request.body)
-        : request.path === '/notifications/list' ? await listNotices(request.headers.authorization)
-        : request.path === '/devices/register' ? await registerDevice(request.headers.authorization, request.body)
-        : request.path === '/devices/unregister' ? await unregisterDevice(request.headers.authorization, request.body)
-        : request.path === '/orders/list' ? await listOrders(request.headers.authorization, request.body)
-        : request.path === '/orders/get' ? await getOrder(request.headers.authorization, request.body)
-        : request.path === '/orders/change' ? await changeOrder(request.headers.authorization, request.body)
   if ([
     '/identity', '/profile',
     '/users/create', '/users/list', '/users/update', '/users/state', '/users/delete',
@@ -66,6 +53,8 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/promotions/list', '/promotions/save', '/promotions/state', '/promotions/assign', '/promotions/retire', '/promotions/assignments',
     '/orders/list', '/orders/get', '/orders/change',
     '/cart/get', '/cart/save', '/checkout/place',
+    '/ratings/save', '/ratings/mine', '/ratings/public', '/ratings/moderation', '/ratings/visibility', '/ratings/summaries',
+    '/restaurants/fulfillment', '/restaurants/fulfillment-get', '/checkout/options', '/destinations/list', '/destinations/save',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
@@ -97,6 +86,17 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/cart/get' ? await readCart(request.headers.authorization)
         : request.path === '/cart/save' ? await saveCart(request.headers.authorization, request.body)
         : request.path === '/checkout/place' ? await placeOrder(request.headers.authorization, request.body)
+        : request.path === '/ratings/save' ? await saveOwnRating(request.headers.authorization, request.body)
+        : request.path === '/ratings/mine' ? await readOwnRating(request.headers.authorization, request.body)
+        : request.path === '/ratings/public' ? await listPublicRatings(request.headers.authorization, request.body)
+        : request.path === '/ratings/moderation' ? await listForModeration(request.headers.authorization, request.body)
+        : request.path === '/ratings/visibility' ? await changeCommentVisibility(request.headers.authorization, request.body)
+        : request.path === '/restaurants/fulfillment' ? await saveFulfillment(request.headers.authorization, request.body)
+        : request.path === '/restaurants/fulfillment-get' ? await readFulfillment(request.headers.authorization)
+        : request.path === '/checkout/options' ? await checkoutOptions(request.headers.authorization, request.body)
+        : request.path === '/destinations/list' ? await listDestinations(request.headers.authorization)
+        : request.path === '/destinations/save' ? await saveDestination(request.headers.authorization, request.body)
+        : request.path === '/ratings/summaries' ? await listRatingSummaries(request.headers.authorization, request.body)
         : request.path === '/notifications/list' ? await listNotices(request.headers.authorization)
         : request.path === '/devices/register' ? await registerDevice(request.headers.authorization, request.body)
         : request.path === '/devices/unregister' ? await unregisterDevice(request.headers.authorization, request.body)

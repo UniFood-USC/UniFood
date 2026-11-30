@@ -9,6 +9,7 @@ import { serverOrderRepository } from '../services/orders/serverOrderRepository'
 import { isTerminal, statusLabel } from '../services/orders/statusFlow';
 import { useOrders } from '../services/orders/useOrders';
 import { OrderActions } from './OrderActions';
+import { OrderLogistics } from '../features/fulfillment/OrderLogistics';
 
 const money = (n: number) => `$${n.toLocaleString('es-CO')}`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
@@ -67,6 +68,7 @@ function Card({ order, actor, showRestaurant }: { order: Order; actor: Actor; sh
           {order.refund ? ` · Reembolso simulado: ${money(order.refund.amount)}` : ''}
         </Text>
       )}
+      <OrderLogistics order={order} />
       <OrderActions order={order} actor={actor} />
       <Pressable accessibilityRole="button" accessibilityLabel={`Ver seguimiento del pedido ${order.id}`}
         onPress={() => router.push(routes.orderTracking(order.id))} style={styles.link}>

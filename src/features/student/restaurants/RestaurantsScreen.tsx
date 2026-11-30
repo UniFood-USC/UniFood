@@ -9,13 +9,14 @@ import { buscarRestaurantes } from '../../../domain/restaurantSearch';
 import type { ServiceResponse } from '../../../domain/response';
 import type { RestaurantePublico } from '../../../types/Estado_Restaurante';
 import { RestaurantCard } from './RestaurantCard';
+import type { RatingSummaries } from '../../ratings/RatingSummary';
 
 type Service = (action: 'restaurants/list', input: unknown) => Promise<ServiceResponse>;
 
 // RF-04 · Listado de restaurantes del campus (estudiante).
 // RF-05 · Búsqueda por nombre sobre ese listado (parcial, sin distinguir mayúsculas ni tildes).
 // Muestra ID (interno), nombre, logo y disponibilidad; si no hay resultados, lo informa.
-export default function RestaurantsScreen({ service }: { service: Service }) {
+export default function RestaurantsScreen({ service, resumenes = {} }: { service: Service; resumenes?: RatingSummaries }) {
   const router = useRouter();
   const [restaurants, setRestaurants] = useState<RestaurantePublico[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,11 +58,6 @@ export default function RestaurantsScreen({ service }: { service: Service }) {
         : error ? <Feedback state="error" message={error} onRetry={retry} />
         : !restaurants.length ? <Feedback state="empty" message="No hay restaurantes para mostrar." />
         : <>
-          <Text accessibilityLiveRegion="polite" style={styles.count}>
-            {restaurants.length === 1 ? '1 restaurante' : `${restaurants.length} restaurantes`} en el campus · {open} {open === 1 ? 'abierto' : 'abiertos'} ahora
-          </Text>
-          {restaurants.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant}
-            onPress={() => router.push({ pathname: '/student/restaurant/[id]', params: { id: restaurant.id } })} />)}
           <View style={styles.searchBox}>
             <TextInput
               accessibilityLabel="Buscar restaurantes"
@@ -84,7 +80,7 @@ export default function RestaurantsScreen({ service }: { service: Service }) {
                   ? `${results.length} ${results.length === 1 ? 'resultado' : 'resultados'} para "${query.trim()}"`
                   : `${results.length === 1 ? '1 restaurante' : `${results.length} restaurantes`} en el campus · ${open} ${open === 1 ? 'abierto' : 'abiertos'} ahora`}
               </Text>
-              {results.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} />)}
+              {results.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} resumen={resumenes[restaurant.id]} />)}
             </>}
         </>}
     </ScrollView>

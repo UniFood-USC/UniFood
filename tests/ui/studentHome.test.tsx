@@ -65,3 +65,12 @@ test('desde el perfil se abren los avisos; el administrador no tiene bandeja', a
   expect(await screen.findByText('Administrador')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Notificaciones' })).toBeNull();
 });
+
+test('las tarjetas del inicio muestran la calificación de cada restaurante (lámina, vista 5)', async () => {
+  jest.mocked(callService).mockImplementation(async action => action === 'profile' ? response('OK', 'Perfil consultado.', profile)
+    : action === 'ratings/summaries' ? response('OK', 'ok', { resumenes: { r0: { promedio: 4.8, cantidad: 120 } } })
+      : response('OK', 'Restaurantes consultados.', { restaurants }));
+  await render(<StudentScreen />);
+  expect(await screen.findByText('★ 4,8 (120)')).toBeTruthy();
+  expect(screen.getAllByText(/★/)).toHaveLength(1);
+});

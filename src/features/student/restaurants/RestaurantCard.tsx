@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../../../constants/theme';
-
-export function RestaurantCard({ restaurant, onPress }: { restaurant: RestaurantePublico; onPress?: () => void }) {
 import { useRouter } from 'expo-router';
 import { menuRoutes } from '../menu/menuRoutes';
 import { colors } from '../../../constants/theme';
 import type { RestaurantePublico } from '../../../types/Estado_Restaurante';
+import { RatingSummary, type RatingSummaryData } from '../../ratings/RatingSummary';
 
-export function RestaurantCard({ restaurant }: { restaurant: RestaurantePublico }) {
+// `resumen`: calificación «★ 4,6 (98)» bajo el nombre, como en la lámina (RF-14).
+export function RestaurantCard({ restaurant, resumen }: { restaurant: RestaurantePublico; resumen?: RatingSummaryData }) {
   const router = useRouter();
   const [logoFailed, setLogoFailed] = useState(false);
   const { nombre, logo, disponible, proximaApertura } = restaurant;
@@ -22,6 +21,7 @@ export function RestaurantCard({ restaurant }: { restaurant: RestaurantePublico 
         </View>}
       <View style={styles.body}>
         <Text numberOfLines={2} style={styles.name}>{nombre}</Text>
+        <RatingSummary resumen={resumen} />
         <View style={[styles.chip, !disponible && styles.chipClosed]}>
           <View style={[styles.dot, disponible ? styles.dotOpen : styles.dotClosed]} />
           <Text style={styles.chipText}>{disponible ? 'Abierto' : 'Cerrado'}</Text>

@@ -46,7 +46,7 @@ export default function RegistrationScreen({ register, onCreated, onBack, onLogi
     <View style={styles.canvas}>
       <View pointerEvents="none" style={styles.background}>
         <Image accessible={false} source={require('../../../assets/fondo-crear-cuenta.png')}
-          resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+          resizeMode="cover" style={{ width: '100%', height: '100%' }} />
       </View>
       <SafeAreaView style={styles.content}>
       <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={onBack}
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FAF7F2' },
   scroll: { flexGrow: 1 },
   canvas: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', overflow: 'hidden' },
-  background: { position: 'absolute', bottom: 0, width: '100%', aspectRatio: 390 / 844 },
+  background: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   content: { paddingHorizontal: 26, paddingTop: 12 },
   back: { width: 44, height: 44, justifyContent: 'center', marginLeft: -14 },
   brand: { alignItems: 'center', marginBottom: 30 },

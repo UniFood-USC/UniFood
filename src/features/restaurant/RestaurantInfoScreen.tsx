@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feedback } from '../../components/Feedback';
 import { colors } from '../../constants/theme';
@@ -16,7 +16,8 @@ type Action = 'restaurants/mine' | 'restaurants/mine-save' | 'restaurants/resubm
 export type RestaurantInfoService = (action: Action, input: unknown) => Promise<ServiceResponse>;
 type Aviso = { tipo: 'ok' | 'error'; texto: string } | null;
 
-export default function RestaurantInfoScreen({ service, reloj = () => new Date() }: { service: RestaurantInfoService; reloj?: () => Date }) {
+// `extra` se muestra al final (RF-25, RF-26: entregas y pedidos programados).
+export default function RestaurantInfoScreen({ service, reloj = () => new Date(), extra }: { service: RestaurantInfoService; reloj?: () => Date; extra?: ReactNode }) {
   const [restaurante, setRestaurante] = useState<RestauranteGestion | null>(null);
   const [errorCarga, setErrorCarga] = useState('');
   const [aviso, setAviso] = useState<Aviso>(null);
@@ -98,8 +99,6 @@ export default function RestaurantInfoScreen({ service, reloj = () => new Date()
     {extra.max && <Text style={styles.hint}>{Array.from(info[clave]).length} / {extra.max.toLocaleString('es-CO')}</Text>}
     {!!errores[clave] && <Text accessibilityRole="alert" style={styles.error}>{errores[clave]}</Text>}
   </View>;
-  const boton = (etiqueta: string, onPress: () => void, secundario = false) => <Pressable accessibilityRole="button" accessibilityLabel={etiqueta} accessibilityState={{ disabled: !editable }}
-    disabled={!editable} onPress={onPress} style={[styles.button, secundario && styles.secondary, !editable && styles.dim]}><Text style={secundario ? styles.secondaryText : styles.buttonText}>{etiqueta}</Text></Pressable>;
 
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -121,7 +120,7 @@ export default function RestaurantInfoScreen({ service, reloj = () => new Date()
       {campo('telefono', 'Teléfono', { teclado: 'phone-pad' })}
       {campo('logo', 'Logo (enlace https, opcional)', { teclado: 'url' })}
       <Text style={styles.hint}>Correo de la cuenta: {restaurante.correo || 'no registrado'}</Text>
-      {boton(rechazado ? 'Corregir y reenviar registro' : 'Guardar información', guardarInfo)}
+      <Boton etiqueta={rechazado ? 'Corregir y reenviar registro' : 'Guardar información'} onPress={guardarInfo} deshabilitado={!editable} />
 
       <Text accessibilityRole="header" style={styles.section}>Horario de atención</Text>
       <ScheduleEditor value={horario} onChange={setHorario} disabled={!editable} error={errorHorario} />
@@ -133,8 +132,8 @@ export default function RestaurantInfoScreen({ service, reloj = () => new Date()
       </View>)}
       <TextInput accessibilityLabel="Fecha del cierre especial (AAAA-MM-DD)" placeholder="AAAA-MM-DD" value={nuevoCierre.fecha} editable={editable} onChangeText={fecha => setNuevoCierre(a => ({ ...a, fecha }))} style={styles.input} />
       <TextInput accessibilityLabel="Motivo del cierre especial (opcional)" placeholder="Motivo (opcional)" value={nuevoCierre.motivo} editable={editable} onChangeText={motivo => setNuevoCierre(a => ({ ...a, motivo }))} style={styles.input} />
-      {boton('Agregar cierre especial', agregarCierre, true)}
-      {boton('Guardar horario', guardarHorario)}
+      <Boton etiqueta="Agregar cierre especial" onPress={agregarCierre} secundario deshabilitado={!editable} />
+      <Boton etiqueta="Guardar horario" onPress={guardarHorario} deshabilitado={!editable} />
 
       <Text accessibilityRole="header" style={styles.section}>Cierre temporal</Text>
       {restaurante.cierreTemporal
@@ -143,8 +142,9 @@ export default function RestaurantInfoScreen({ service, reloj = () => new Date()
       <TextInput accessibilityLabel="Cuándo vuelve a abrir (AAAA-MM-DD HH:MM)" placeholder="AAAA-MM-DD HH:MM" value={reapertura.hasta} editable={editable} onChangeText={hasta => setReapertura(a => ({ ...a, hasta }))} style={[styles.input, !!errorCierre && styles.invalid]} />
       <TextInput accessibilityLabel="Motivo del cierre temporal (opcional)" placeholder="Motivo (opcional)" value={reapertura.motivo} editable={editable} onChangeText={motivo => setReapertura(a => ({ ...a, motivo }))} style={styles.input} />
       {!!errorCierre && <Text accessibilityRole="alert" style={styles.error}>{errorCierre}</Text>}
-      {boton('Cerrar temporalmente', cerrarTemporalmente)}
-      {!!restaurante.cierreTemporal && boton('Cancelar cierre temporal', () => { setErrorCierre(''); void guardar('restaurants/closure', { cierreTemporal: null }, 'Cierre temporal cancelado.'); }, true)}
+      <Boton etiqueta="Cerrar temporalmente" onPress={cerrarTemporalmente} deshabilitado={!editable} />
+      {!!restaurante.cierreTemporal && <Boton etiqueta="Cancelar cierre temporal" onPress={() => { setErrorCierre(''); void guardar('restaurants/closure', { cierreTemporal: null }, 'Cierre temporal cancelado.'); }} secundario deshabilitado={!editable} />}
+      {extra}
     </ScrollView>
   </KeyboardAvoidingView>;
 }
@@ -174,3 +174,10 @@ const styles = StyleSheet.create({
   secondaryText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
   dim: { opacity: 0.6 },
 });
+
+// Botón de la pantalla. Es un componente (no una función que se llama al pintar) para que las acciones
+// que usan refs se pasen como propiedad, como exige el compilador de React.
+function Boton({ etiqueta, onPress, secundario = false, deshabilitado }: { etiqueta: string; onPress: () => void; secundario?: boolean; deshabilitado: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={etiqueta} accessibilityState={{ disabled: deshabilitado }}
+    disabled={deshabilitado} onPress={onPress} style={[styles.button, secundario && styles.secondary, deshabilitado && styles.dim]}><Text style={secundario ? styles.secondaryText : styles.buttonText}>{etiqueta}</Text></Pressable>;
+}
