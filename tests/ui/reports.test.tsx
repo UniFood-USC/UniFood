@@ -105,3 +105,34 @@ describe('conexión de los reportes', () => {
     expect(screen.getByText('3 pedidos en el período')).toBeTruthy();
   });
 });
+
+describe('botones de descarga', () => {
+  const { default: ExportButtons } = jest.requireActual('../../src/features/reports/ExportButtons');
+  const { generarReporte } = jest.requireActual('../../src/domain/reports');
+  const filtro = { desde: '2026-11-10', hasta: '2026-11-10' };
+  const reporte = generarReporte(pedidos, filtro);
+
+  it('descarga PDF y Excel con los datos del reporte y confirma', async () => {
+    const pdf = jest.fn(async () => {}), excel = jest.fn(async () => {});
+    await render(<ExportButtons reporte={reporte} filtro={filtro} titulo="Reporte de ventas" exportar={{ pdf, excel }} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Descargar PDF' }));
+    expect(pdf).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Reporte de ventas', archivo: 'reporte-2026-11-10_2026-11-10', reporte }));
+    expect(await screen.findByText('Listo: elige dónde guardar o compartir el archivo.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Descargar Excel' }));
+    expect(excel).toHaveBeenCalledWith(expect.objectContaining({ reporte }));
+  });
+
+  it('un fallo se informa', async () => {
+    const pdf = jest.fn(async () => { throw new Error('Este dispositivo no permite guardar ni compartir archivos.'); });
+    await render(<ExportButtons reporte={reporte} filtro={filtro} titulo="Reporte" exportar={{ pdf, excel: jest.fn() }} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Descargar PDF' }));
+    expect(await screen.findByText('Este dispositivo no permite guardar ni compartir archivos.')).toBeTruthy();
+  });
+
+  it('el reporte en pantalla ofrece la descarga una vez generado', async () => {
+    await render(<ReportPanel orders={pedidos} hoy="2026-11-30" acciones={() => <ExportButtons reporte={reporte} filtro={filtro} titulo="R" exportar={{ pdf: jest.fn(), excel: jest.fn() }} />} />);
+    expect(screen.queryByRole('button', { name: 'Descargar PDF' })).toBeNull();
+    await fechas('2026-11-10', '2026-11-10');
+    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeTruthy();
+  });
+});

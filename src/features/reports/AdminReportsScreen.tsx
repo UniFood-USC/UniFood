@@ -8,6 +8,7 @@ import type { OrderRepository } from '../../services/orders/orderRepository';
 import { serverOrderRepository } from '../../services/orders/serverOrderRepository';
 import { useOrders } from '../../services/orders/useOrders';
 import ReportPanel from './ReportPanel';
+import ExportButtons from './ExportButtons';
 
 type Service = (action: 'restaurants/admin-list', input: unknown) => Promise<ServiceResponse>;
 
@@ -30,7 +31,8 @@ export default function AdminReportsScreen({ service, repository = serverOrderRe
       <Text style={styles.subtitle}>Pedidos de todos los restaurantes por fecha de creación (hora de Colombia).</Text>
       {loading ? <Feedback state="loading" message="Consultando pedidos…" />
         : error ? <Feedback state="error" message="No pudimos consultar los pedidos. Intenta de nuevo más tarde." />
-          : <ReportPanel orders={orders} restaurantes={restaurantes} />}
+          : <ReportPanel orders={orders} restaurantes={restaurantes} acciones={(reporte, filtro) => <ExportButtons reporte={reporte} filtro={filtro}
+            titulo="Reporte general de UniFood" restaurantes={Object.fromEntries(restaurantes.map(r => [r.id, r.nombre]))} />} />}
     </ScrollView>
   </SafeAreaView>;
 }

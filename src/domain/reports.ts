@@ -8,6 +8,16 @@ export class ReporteError extends Error {
 }
 
 const COLOMBIA_OFFSET_HORAS = 5;
+const COLOMBIA_MS = COLOMBIA_OFFSET_HORAS * 3_600_000;
+const dos = (n: number) => String(n).padStart(2, '0');
+
+/** La misma hora vista en Colombia, como fecha UTC (para leerla con getUTC*). */
+export const enColombia = (iso: string) => new Date(Date.parse(iso) - COLOMBIA_MS);
+/** «10/11/2026 10:00» en hora de Colombia, sin depender de las zonas horarias del teléfono. */
+export function fechaHoraColombia(iso: string) {
+  const d = enColombia(iso);
+  return `${dos(d.getUTCDate())}/${dos(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${dos(d.getUTCHours())}:${dos(d.getUTCMinutes())}`;
+}
 const DIA_MS = 86_400_000;
 
 function inicioDelDia(fecha: string): number {

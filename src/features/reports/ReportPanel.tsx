@@ -2,26 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../../constants/theme';
 import { formatCOP } from '../../domain/cart';
-import { generarReporte, ReporteError, type FiltroReporte, type Reporte } from '../../domain/reports';
+import { enColombia, fechaHoraColombia as fechaHora, generarReporte, ReporteError, type FiltroReporte, type Reporte } from '../../domain/reports';
+import { ESTADOS_REPORTE as ESTADOS, etiquetaEstado as etiqueta, pedidosTexto } from '../../domain/reportExport';
 import { statusLabel } from '../../services/orders/statusFlow';
 import type { Order, OrderStatus } from '../../types/domain';
 
 type Restaurante = { id: string; nombre: string };
-const ESTADOS: OrderStatus[] = ['received', 'preparing', 'ready', 'on_the_way', 'collected', 'delivered', 'cancelled'];
-const COLOMBIA_MS = 5 * 3_600_000;
-
-// Fecha y hora en Colombia (UTC-5) sin depender del soporte de zonas horarias del teléfono.
-const enColombia = (iso: string) => new Date(Date.parse(iso) - COLOMBIA_MS);
 export const hoyEnColombia = (ahora = new Date()) => enColombia(ahora.toISOString()).toISOString().slice(0, 10);
 const restarDias = (fecha: string, dias: number) => new Date(Date.parse(`${fecha}T00:00:00.000Z`) - dias * 86_400_000).toISOString().slice(0, 10);
-const dos = (n: number) => String(n).padStart(2, '0');
-export function fechaHora(iso: string) {
-  const d = enColombia(iso);
-  return `${dos(d.getUTCDate())}/${dos(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${dos(d.getUTCHours())}:${dos(d.getUTCMinutes())}`;
-}
-const pedidosTexto = (n: number) => `${n} ${n === 1 ? 'pedido' : 'pedidos'}`;
-// En el resumen general la etiqueta de «listo» no depende de la modalidad.
-const etiqueta = (estado: OrderStatus) => estado === 'ready' ? 'Listo' : statusLabel(estado, 'pickup');
 
 // RF-20 · Reporte del restaurante: solo fechas (el servicio ya limita a sus pedidos).
 // RF-23 · Con `restaurantes`, administración también filtra por uno o varios restaurantes y por estado.
