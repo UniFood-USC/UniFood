@@ -57,6 +57,11 @@ export default function RestaurantsScreen({ service }: { service: Service }) {
         : error ? <Feedback state="error" message={error} onRetry={retry} />
         : !restaurants.length ? <Feedback state="empty" message="No hay restaurantes para mostrar." />
         : <>
+          <Text accessibilityLiveRegion="polite" style={styles.count}>
+            {restaurants.length === 1 ? '1 restaurante' : `${restaurants.length} restaurantes`} en el campus · {open} {open === 1 ? 'abierto' : 'abiertos'} ahora
+          </Text>
+          {restaurants.map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant}
+            onPress={() => router.push({ pathname: '/student/restaurant/[id]', params: { id: restaurant.id } })} />)}
           <View style={styles.searchBox}>
             <TextInput
               accessibilityLabel="Buscar restaurantes"

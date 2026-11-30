@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors } from '../../../constants/theme';
+
+export function RestaurantCard({ restaurant, onPress }: { restaurant: RestaurantePublico; onPress?: () => void }) {
 import { useRouter } from 'expo-router';
 import { menuRoutes } from '../menu/menuRoutes';
 import { colors } from '../../../constants/theme';

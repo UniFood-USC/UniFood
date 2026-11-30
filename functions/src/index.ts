@@ -10,13 +10,15 @@ import { readCart, saveCart } from './cart';
 import { placeOrder } from './checkout';
 import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { changeOrder, getOrder, listOrders } from './orders';
+import { readCart, saveCart } from './cart';
+import { listMenu } from './menu';
+import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { assignPromotion, listAssignments, listPromotions, retireAssignment, savePromotion, setPromotionState } from './promotions';
 import { listOwnProducts, readPhoto, removeProduct, saveProduct, uploadPhoto } from './productManagement';
 import {
   changeRestaurantState, listRestaurantsAdmin, readOwnRestaurant, registerRestaurant, resubmitRestaurant, reviewRestaurant, saveClosure,
   saveOwnInfo, saveSchedule, updateRestaurantAdmin,
 } from './restaurantManagement';
-
 
 initializeApp();
 
@@ -43,6 +45,18 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
   if (request.path === '/register') { reply.json(await registerStudent(request.body)); return; }
   if (request.path === '/recovery/request') { reply.json(await requestRecovery(request.body)); return; }
   if (request.path === '/recovery/complete') { reply.json(await completeRecovery(request.body)); return; }
+  if (['/identity', '/profile', '/users/create', '/users/list', '/users/update', '/users/state', '/users/delete', '/restaurants/list', '/menu/list', '/cart/get', '/cart/save', '/notifications/list', '/devices/register', '/devices/unregister', '/orders/list', '/orders/get', '/orders/change'].includes(request.path)) {
+    try {
+      const result = request.path === '/restaurants/list' ? await listRestaurants(request.headers.authorization)
+        : request.path === '/menu/list' ? await listMenu(request.headers.authorization, request.body)
+        : request.path === '/cart/get' ? await readCart(request.headers.authorization)
+        : request.path === '/cart/save' ? await saveCart(request.headers.authorization, request.body)
+        : request.path === '/notifications/list' ? await listNotices(request.headers.authorization)
+        : request.path === '/devices/register' ? await registerDevice(request.headers.authorization, request.body)
+        : request.path === '/devices/unregister' ? await unregisterDevice(request.headers.authorization, request.body)
+        : request.path === '/orders/list' ? await listOrders(request.headers.authorization, request.body)
+        : request.path === '/orders/get' ? await getOrder(request.headers.authorization, request.body)
+        : request.path === '/orders/change' ? await changeOrder(request.headers.authorization, request.body)
   if ([
     '/identity', '/profile',
     '/users/create', '/users/list', '/users/update', '/users/state', '/users/delete',
