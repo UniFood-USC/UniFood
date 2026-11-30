@@ -113,7 +113,8 @@ describe('OrderActions: efectivo y número al finalizar (restaurante)', () => {
 
   it('en salón la entrega final también pide el número y lo envía al servicio', async () => {
     const { repo, get } = setup();
-    for (const _ of [1, 2]) await repo.change('UC1026', { type: 'advance' }, MOCK_ACTORS.restaurant, get('UC1026').version);
+    await repo.change('UC1026', { type: 'advance' }, MOCK_ACTORS.restaurant, get('UC1026').version);
+    await repo.change('UC1026', { type: 'advance', transitMinutes: 10 }, MOCK_ACTORS.restaurant, get('UC1026').version);
     expect(get('UC1026').status).toBe('on_the_way');
     await render(<OrderActions order={get('UC1026')} actor={MOCK_ACTORS.restaurant} repository={repo} />);
     await fireEvent.changeText(numberField(), 'UC1026');

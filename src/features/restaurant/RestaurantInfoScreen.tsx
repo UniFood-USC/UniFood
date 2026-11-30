@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feedback } from '../../components/Feedback';
 import { colors } from '../../constants/theme';
@@ -16,7 +16,8 @@ type Action = 'restaurants/mine' | 'restaurants/mine-save' | 'restaurants/resubm
 export type RestaurantInfoService = (action: Action, input: unknown) => Promise<ServiceResponse>;
 type Aviso = { tipo: 'ok' | 'error'; texto: string } | null;
 
-export default function RestaurantInfoScreen({ service, reloj = () => new Date() }: { service: RestaurantInfoService; reloj?: () => Date }) {
+// `extra` se muestra al final (RF-25, RF-26: entregas y pedidos programados).
+export default function RestaurantInfoScreen({ service, reloj = () => new Date(), extra }: { service: RestaurantInfoService; reloj?: () => Date; extra?: ReactNode }) {
   const [restaurante, setRestaurante] = useState<RestauranteGestion | null>(null);
   const [errorCarga, setErrorCarga] = useState('');
   const [aviso, setAviso] = useState<Aviso>(null);
@@ -143,6 +144,7 @@ export default function RestaurantInfoScreen({ service, reloj = () => new Date()
       {!!errorCierre && <Text accessibilityRole="alert" style={styles.error}>{errorCierre}</Text>}
       <Boton etiqueta="Cerrar temporalmente" onPress={cerrarTemporalmente} deshabilitado={!editable} />
       {!!restaurante.cierreTemporal && <Boton etiqueta="Cancelar cierre temporal" onPress={() => { setErrorCierre(''); void guardar('restaurants/closure', { cierreTemporal: null }, 'Cierre temporal cancelado.'); }} secundario deshabilitado={!editable} />}
+      {extra}
     </ScrollView>
   </KeyboardAvoidingView>;
 }

@@ -20,7 +20,8 @@ const AVISO: Record<string, string> = {
 };
 
 // `moderacion` agrega al detalle la moderación de valoraciones del restaurante elegido (RF-14).
-export default function RestaurantsAdminScreen({ service, moderacion }: { service: RestaurantsAdminService; moderacion?: (restaurantId: string) => ReactNode }) {
+// `encabezado` va sobre el listado (RF-25: destinos de entrega).
+export default function RestaurantsAdminScreen({ service, moderacion, encabezado }: { service: RestaurantsAdminService; moderacion?: (restaurantId: string) => ReactNode; encabezado?: ReactNode }) {
   const [lista, setLista] = useState<RestauranteGestion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState('');
@@ -80,6 +81,7 @@ export default function RestaurantsAdminScreen({ service, moderacion }: { servic
         <Text accessibilityRole="header" style={styles.title}>{actual ? actual.nombre : 'Restaurantes'}</Text>
         {!!mensaje && <View accessibilityLiveRegion="polite" style={styles.notice}><Text style={styles.body}>{mensaje}</Text></View>}
         {!actual ? <>
+            {encabezado}
           {cargando ? <Feedback state="loading" message="Consultando restaurantes…" /> : errorLista ? <Feedback state="error" message={errorLista} onRetry={refrescar} /> : <>
             <Boton etiqueta="Actualizar listado" onPress={refrescar} secundario deshabilitado={ocupado} />
             {!lista.length && <Feedback state="empty" message="Todavía no hay restaurantes registrados." />}
