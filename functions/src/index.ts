@@ -7,10 +7,9 @@ import { completeRecovery, requestRecovery } from './recovery';
 import { listRestaurants } from './restaurants';
 import { readMenu, readProduct } from './menu';
 import { readCart, saveCart } from './cart';
-import { placeOrder } from './checkout';
+import { placeOrder, readAttemptStatus } from './checkout';
 import { listNotices, registerDevice, unregisterDevice } from './notifications';
 import { changeOrder, getOrder, listOrders } from './orders';
-import { readAdminOrderReport } from './adminReport';
 import { assignPromotion, listAssignments, listPromotions, retireAssignment, savePromotion, setPromotionState } from './promotions';
 import { listOwnProducts, readPhoto, removeProduct, saveProduct, uploadPhoto } from './productManagement';
 import {
@@ -52,10 +51,10 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/restaurants/mine', '/restaurants/mine-save', '/restaurants/resubmit', '/restaurants/schedule', '/restaurants/closure','/menu/list', '/menu/product',
     '/products/list', '/products/save', '/products/remove', '/products/photo',
     '/promotions/list', '/promotions/save', '/promotions/state', '/promotions/assign', '/promotions/retire', '/promotions/assignments',
-    '/orders/list', '/orders/get', '/orders/change', '/admin/report',
+    '/orders/list', '/orders/get', '/orders/change',
     '/cart/get', '/cart/save', '/checkout/place',
     '/ratings/save', '/ratings/mine', '/ratings/public', '/ratings/moderation', '/ratings/visibility', '/ratings/summaries',
-    '/restaurants/fulfillment', '/restaurants/fulfillment-get', '/checkout/options', '/destinations/list', '/destinations/save',
+    '/checkout/status', '/restaurants/fulfillment', '/restaurants/fulfillment-get', '/checkout/options', '/destinations/list', '/destinations/save',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
@@ -84,7 +83,6 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/orders/list' ? await listOrders(request.headers.authorization, request.body)
         : request.path === '/orders/get' ? await getOrder(request.headers.authorization, request.body)
         : request.path === '/orders/change' ? await changeOrder(request.headers.authorization, request.body)
-        : request.path === '/admin/report' ? await readAdminOrderReport(request.headers.authorization, request.body)
         : request.path === '/cart/get' ? await readCart(request.headers.authorization)
         : request.path === '/cart/save' ? await saveCart(request.headers.authorization, request.body)
         : request.path === '/checkout/place' ? await placeOrder(request.headers.authorization, request.body)
@@ -93,6 +91,7 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/ratings/public' ? await listPublicRatings(request.headers.authorization, request.body)
         : request.path === '/ratings/moderation' ? await listForModeration(request.headers.authorization, request.body)
         : request.path === '/ratings/visibility' ? await changeCommentVisibility(request.headers.authorization, request.body)
+        : request.path === '/checkout/status' ? await readAttemptStatus(request.headers.authorization, request.body)
         : request.path === '/restaurants/fulfillment' ? await saveFulfillment(request.headers.authorization, request.body)
         : request.path === '/restaurants/fulfillment-get' ? await readFulfillment(request.headers.authorization)
         : request.path === '/checkout/options' ? await checkoutOptions(request.headers.authorization, request.body)

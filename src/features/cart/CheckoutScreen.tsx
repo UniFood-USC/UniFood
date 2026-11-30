@@ -4,12 +4,14 @@ import { useRouter } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { colors } from '../../constants/theme';
 import { routes } from '../../constants/routes';
-import { cartTotals, formatCOP, resolveCart, toProduct, type MenuProduct, type StoredCart } from '../../domain/cart';
+import { cartTotals, formatCOP, lineAmounts, resolveCart, toProduct, type CartLine, type MenuProduct, type StoredCart } from '../../domain/cart';
 import { fechaHoraColombia } from '../../domain/reports';
 import type { ServiceResponse } from '../../domain/response';
 import type { Order, PaymentMethod } from '../../types/domain';
 
-type Service = (action: 'checkout/place' | 'cart/get' | 'checkout/options' | 'menu/list', input: unknown) => Promise<ServiceResponse>;
+type Service = (action: 'checkout/place' | 'checkout/status' | 'cart/get' | 'checkout/options' | 'menu/list', input: unknown) => Promise<ServiceResponse>;
+const VERIFY_EVERY_MS = 5_000;
+const VERIFY_TRIES = 6; // 30 segundos
 type Opciones = { inmediato: boolean; domicilio: { tarifaCOP: number; bloques: { id: string; nombre: string; salones: string[] }[] } | null; horarios: string[] };
 const methods: { value: PaymentMethod; label: string; detail?: string; icon: 'smartphone' | 'credit-card' | 'dollar-sign' }[] = [
   { value: 'nequi', label: 'Nequi', icon: 'smartphone' },
@@ -31,7 +33,7 @@ async function cargarOpciones(service: Service) {
   if (opciones.codigo !== 'OK' || !opciones.datos) return null;
   const productos = menu.codigo === 'OK' ? ((menu.datos as { productos?: MenuProduct[] } | null)?.productos ?? []).map(p => toProduct(restaurantId, p)) : [];
   const lineas = resolveCart(stored, productos).lines;
-  return { opciones: opciones.datos as Opciones, productosCOP: lineas.length ? cartTotals(lineas).totalCOP : null };
+  return { opciones: opciones.datos as Opciones, lineas, productosCOP: lineas.length ? cartTotals(lineas).totalCOP : null };
 }
 
 // RF-09, RF-10 · Método de pago y confirmación. Los pagos son simulados: nunca se piden datos
@@ -45,7 +47,8 @@ export default function CheckoutScreen({ service }: { service: Service }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [order, setOrder] = useState<Order | null>(null);
-  const [datos, setDatos] = useState<{ opciones: Opciones; productosCOP: number | null } | null>(null);
+  const [datos, setDatos] = useState<{ opciones: Opciones; lineas: CartLine[]; productosCOP: number | null } | null>(null);
+  const [verificando, setVerificando] = useState(false);
   const [mode, setMode] = useState<'pickup' | 'delivery'>('pickup');
   const [bloque, setBloque] = useState<string | null>(null);
   const [salon, setSalon] = useState<string | null>(null);
@@ -54,15 +57,38 @@ export default function CheckoutScreen({ service }: { service: Service }) {
   const [horario, setHorario] = useState<string | null>(null);
   const attemptKey = useRef(newKey());
 
+  const activo = useRef(true);
   useEffect(() => {
-    let active = true;
+    activo.current = true;
     cargarOpciones(service).then(valor => {
-      if (!active || !valor) return;
+      if (!activo.current || !valor) return;
       setDatos(valor);
       if (!valor.opciones.inmediato) setCuando('programar');
     }).catch(() => {});
-    return () => { active = false; };
+    return () => { activo.current = false; };
   }, [service]);
+  const recargar = () => cargarOpciones(service).then(valor => { if (activo.current && valor) setDatos(valor); }).catch(() => {});
+
+  // RF-10 · Confirmación incierta: se consulta por la misma clave cada 5 s durante 30 s.
+  // Si el pedido existe se muestra; si no se creó, se puede reintentar con la misma clave sin duplicar.
+  async function verificar() {
+    setVerificando(true); setMessage('Estamos verificando tu pedido…');
+    for (let intento = 0; intento < VERIFY_TRIES && activo.current; intento++) {
+      await new Promise(resolve => setTimeout(resolve, VERIFY_EVERY_MS));
+      try {
+        const result = await service('checkout/status', { attemptKey: attemptKey.current });
+        if (result.codigo !== 'OK') continue;
+        const encontrado = (result.datos as { order: Order | null }).order;
+        if (encontrado) { setOrder(encontrado); setMessage(''); }
+        else setMessage('El pedido no se creó. Puedes volver a confirmar: no se cobrará dos veces.');
+        setVerificando(false);
+        return;
+      } catch { /* sigue sin conexión: se reintenta */ }
+    }
+    if (!activo.current) return;
+    setVerificando(false);
+    setMessage('No pudimos verificar tu pedido. Revisa la conexión y vuelve a pulsar Confirmar: no se cobrará dos veces.');
+  }
 
   const opciones = datos?.opciones;
   const domicilio = opciones?.domicilio ?? null;
@@ -70,26 +96,35 @@ export default function CheckoutScreen({ service }: { service: Service }) {
   const dias = [...new Set(horarios.map(dia))];
   const sinOpcion = !!opciones && !opciones.inmediato && !horarios.length;
   const tarifa = mode === 'delivery' && domicilio ? domicilio.tarifaCOP : 0;
+  const totalRevisado = datos?.productosCOP != null ? datos.productosCOP + tarifa : null;
+  const sinCosto = totalRevisado === 0;
   const bloqueElegido = domicilio?.bloques.find(b => b.id === bloque);
 
   function elegirBloque(id: string) { setBloque(id); setSalon(null); setMessage(''); }
 
   async function confirm() {
-    if (busy || sinOpcion) return;
+    if (busy || sinOpcion || verificando) return;
     if (mode === 'delivery' && (!bloque || !salon)) { setMessage('Elige el bloque y después el salón.'); return; }
     if (cuando === 'programar' && !horario) { setMessage('Elige el día y la hora del pedido.'); return; }
     setBusy(true); setMessage('');
     const input = {
-      attemptKey: attemptKey.current, method,
+      attemptKey: attemptKey.current, ...(sinCosto ? {} : { method }),
       ...(mode === 'delivery' ? { mode, destino: { bloque, salon } } : {}),
       ...(cuando === 'programar' && horario ? { scheduledFor: horario } : {}),
+      ...(totalRevisado != null ? { totalEsperado: totalRevisado } : {}),
     };
     try {
       const result = await service('checkout/place', input);
       if (result.codigo === 'OK') setOrder((result.datos as { order: Order }).order);
-      else { setMessage(result.mensaje); attemptKey.current = newKey(); }
+      else {
+        setMessage(result.mensaje); attemptKey.current = newKey();
+        // RF-08 · El precio o la promoción cambiaron: se actualiza el resumen para revisarlo antes de confirmar.
+        if (result.codigo === 'REQUIERE_REVISION') void recargar();
+      }
     } catch {
-      setMessage('No pudimos confirmar si se creó el pedido. Revisa la conexión y vuelve a pulsar Confirmar: no se cobrará dos veces.');
+      setBusy(false);
+      await verificar();
+      return;
     } finally { setBusy(false); }
   }
 
@@ -150,6 +185,7 @@ export default function CheckoutScreen({ service }: { service: Service }) {
       </>)}
 
     <Text accessibilityRole="header" style={styles.section}>Método de pago</Text>
+    {sinCosto ? <Text style={styles.notice}>Pedido sin costo: no se requiere pago.</Text> : <>
     <Text style={styles.muted}>Pago simulado: no se hacen cobros reales ni se piden datos de tarjeta.</Text>
     {methods.map(option => <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label}
       accessibilityState={{ checked: method === option.value }} onPress={() => setMethod(option.value)}
@@ -161,15 +197,19 @@ export default function CheckoutScreen({ service }: { service: Service }) {
       </View>
       {method === option.value && <Feather name="check-circle" size={20} color={colors.primary} accessible={false} />}
     </Pressable>)}
+    </>}
 
     {datos?.productosCOP != null && <View style={styles.summary}>
+      {datos.lineas.map(line => <Text key={line.productId} style={styles.summaryText}>
+        {`${line.quantity} × ${line.name} · ${formatCOP(lineAmounts(line).netCOP)}${line.discountPercent ? ` (−${line.discountPercent} %)` : ''}`}
+      </Text>)}
       <Text style={styles.summaryText}>{`Productos: ${formatCOP(datos.productosCOP)}`}</Text>
       {!!tarifa && <Text style={styles.summaryText}>{`Entrega al salón: ${formatCOP(tarifa)}`}</Text>}
       <Text style={styles.summaryTotal}>{`Total: ${formatCOP(datos.productosCOP + tarifa)}`}</Text>
     </View>}
     {!!message && <Text accessibilityRole="alert" style={styles.message}>{message}</Text>}
-    <Pressable accessibilityRole="button" accessibilityLabel="Confirmar pedido" accessibilityState={{ disabled: busy || sinOpcion }} disabled={busy || sinOpcion}
-      onPress={() => { void confirm(); }} style={[styles.button, (busy || sinOpcion) && styles.dimmed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Confirmar pedido" accessibilityState={{ disabled: busy || sinOpcion || verificando }} disabled={busy || sinOpcion || verificando}
+      onPress={() => { void confirm(); }} style={[styles.button, (busy || sinOpcion || verificando) && styles.dimmed]}>
       <Text style={styles.buttonText}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</Text>
     </Pressable>
   </ScrollView>;

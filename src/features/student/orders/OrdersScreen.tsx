@@ -30,17 +30,11 @@ function formatWhen(iso: string) {
 export default function OrdersScreen() {
   const router = useRouter();
   const { identity } = useSession();
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace(routes.student));
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={goBack} style={styles.back}>
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.headerTitle}>Mis pedidos</Text>
-        <View style={styles.back} />
-      </View>
+      {/* Pestaña principal (lámina, vista 13): sin botón Volver. */}
+      <Text accessibilityRole="header" style={styles.headerTitle}>Mis pedidos</Text>
 
       {identity?.id ? (
         <StudentOrders

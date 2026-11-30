@@ -6,6 +6,7 @@ import { validateContact } from '../../src/domain/registration';
 import { response } from '../../src/domain/response';
 import type { ManagedUser } from '../../src/domain/users';
 import { anonymizeAuthorRatings } from './ratings';
+import { cancelActiveOrdersBy } from './restaurantManagement';
 
 const publicUser = (id: string, data: FirebaseFirestore.DocumentData): ManagedUser => ({
   id, name: data.name, email: data.email, role: data.role, state: data.state, version: data.version ?? 1,
@@ -115,6 +116,11 @@ export async function changeUserState(authorization: string | undefined, input: 
     return response('OK', state === 'suspended' ? 'Cuenta suspendida.' : 'Cuenta reactivada.');
   });
   if (result.codigo !== 'OK') return result;
+  // RF-18, RF-21 · Suspender a un estudiante cancela sus pedidos activos y reembolsa los pagados.
+  if (state === 'suspended') {
+    const { fallidos } = await cancelActiveOrdersBy('studentId', id, 'Cuenta suspendida por la administración.', actor.id);
+    if (fallidos) return response('EN_PROCESO', 'La cuenta se suspendió, pero algunos pedidos activos no se cancelaron. Repite la acción para completarlo.', null, true);
+  }
   // El perfil ya bloquea cada operación; Auth impide además iniciar sesión y revoca los tokens.
   // Repetir la misma acción completa este paso si se interrumpió.
   try {
@@ -158,6 +164,9 @@ export async function deleteAccount(authorization: string | undefined, input: un
   });
   if (result.codigo !== 'OK') return result;
   await anonymizeAuthorRatings(id);
+  // RF-18, RF-21 · Eliminar también cancela los pedidos activos y reembolsa los pagados; el historial se conserva.
+  const { fallidos } = await cancelActiveOrdersBy('studentId', id, 'Cuenta eliminada por la administración.', actor.id);
+  if (fallidos) return response('EN_PROCESO', 'La cuenta se eliminó, pero algunos pedidos activos no se cancelaron. Repite la acción para completarlo.', null, true);
   // El perfil ya bloquea cada operación; borrar la identidad corta la sesión y libera
   // el correo en Auth. Repetir la acción completa este paso si se interrumpió.
   try { await auth.deleteUser(id); }

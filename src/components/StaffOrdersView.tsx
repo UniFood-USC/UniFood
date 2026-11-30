@@ -16,10 +16,8 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('es-CO', { hour: 
 
 type Props = { title: string; filter: OrderFilter; actor: Actor; fallback: '/restaurant' | '/admin'; showRestaurant?: boolean };
 
-export function StaffOrdersView({ title, filter, actor, fallback, showRestaurant }: Props) {
-  const router = useRouter();
+export function StaffOrdersView({ filter, actor, showRestaurant }: Props) {
   const { orders, error, loading } = useOrders(serverOrderRepository, filter);
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace(fallback));
 
   const sorted = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = sorted.filter((o) => !isTerminal(o.status));
@@ -27,13 +25,7 @@ export function StaffOrdersView({ title, filter, actor, fallback, showRestaurant
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={goBack} style={styles.back}>
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.headerTitle}>{title}</Text>
-        <View style={styles.back} />
-      </View>
+      {/* Pestaña principal (lámina): el título lo da la barra de la pestaña y no hay botón Volver. */}
 
       {loading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando pedidos" /> : error ? (
         <Text accessibilityRole="alert" style={styles.muted}>No pudimos cargar los pedidos. Intenta de nuevo más tarde.</Text>

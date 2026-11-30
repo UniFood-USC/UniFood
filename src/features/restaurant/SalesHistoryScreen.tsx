@@ -1,5 +1,4 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../../constants/theme';
 import { getRestaurantSalesHistory, type SalesEntry } from '../../domain/sales';
 import { restaurantName } from '../../services/orders/orderRepository';
@@ -33,7 +32,6 @@ export default function SalesHistoryScreen({
   repository = serverOrderRepository,
   restaurantId = '',
 }: Props) {
-  const router = useRouter();
   const { orders, error, loading } = useOrders(repository, { restaurantId });
   const history = restaurantId ? getRestaurantSalesHistory(orders, restaurantId) : null;
   const sales = history?.sales ?? [];
@@ -43,13 +41,8 @@ export default function SalesHistoryScreen({
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={() => (router.canGoBack() ? router.back() : router.replace('/restaurant'))} style={styles.back}>
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>Historial de ventas</Text>
-        <View style={styles.back} />
-      </View>
+      {/* Pestaña principal (lámina): sin botón Volver. */}
+      <Text accessibilityRole="header" style={styles.title}>Historial de ventas</Text>
       <Text style={styles.restaurantName}>{restaurantName(restaurantId)}</Text>
 
       {loading ? (

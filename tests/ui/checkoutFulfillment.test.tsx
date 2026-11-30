@@ -46,7 +46,7 @@ describe('entrega al salón', () => {
     expect(screen.getByText('Entrega al salón: $2.000')).toBeTruthy();
     expect(screen.getByText('Total: $20.000')).toBeTruthy();
     await confirmar();
-    expect(service).toHaveBeenCalledWith('checkout/place', { attemptKey: expect.any(String), method: 'nequi', mode: 'delivery', destino: { bloque: '6', salon: '6310' } });
+    expect(service).toHaveBeenCalledWith('checkout/place', { attemptKey: expect.any(String), method: 'nequi', mode: 'delivery', destino: { bloque: '6', salon: '6310' }, totalEsperado: 20000 });
     expect(await screen.findByText('Entrega: Bloque 6 — Bienestar e Ingeniería · Salón 6310')).toBeTruthy();
   });
 
@@ -67,7 +67,7 @@ describe('pedido programado', () => {
     await fireEvent.press(screen.getByRole('radio', { name: 'Día 30/11' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'Hora 10:15' }));
     await confirmar();
-    expect(service).toHaveBeenCalledWith('checkout/place', { attemptKey: expect.any(String), method: 'nequi', scheduledFor: '2026-11-30T15:15:00.000Z' });
+    expect(service).toHaveBeenCalledWith('checkout/place', { attemptKey: expect.any(String), method: 'nequi', scheduledFor: '2026-11-30T15:15:00.000Z', totalEsperado: 18000 });
     expect(await screen.findByText('Programado para el 30/11/2026 10:15')).toBeTruthy();
   });
 
