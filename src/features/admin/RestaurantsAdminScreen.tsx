@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feedback } from '../../components/Feedback';
@@ -19,7 +19,8 @@ const AVISO: Record<string, string> = {
   reactivar: 'Volverá a operar conforme a su horario.',
 };
 
-export default function RestaurantsAdminScreen({ service }: { service: RestaurantsAdminService }) {
+// `moderacion` agrega al detalle la moderación de valoraciones del restaurante elegido (RF-14).
+export default function RestaurantsAdminScreen({ service, moderacion }: { service: RestaurantsAdminService; moderacion?: (restaurantId: string) => ReactNode }) {
   const [lista, setLista] = useState<RestauranteGestion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState('');
@@ -132,6 +133,7 @@ export default function RestaurantsAdminScreen({ service }: { service: Restauran
               ? <View key={accion}><Boton etiqueta="Aprobar restaurante" onPress={() => void enviar('restaurants/review', { decision: 'aprobar' })} deshabilitado={ocupado} /></View>
               : <View key={accion}><Boton etiqueta={`${ETIQUETA_ACCION[accion]} restaurante`} onPress={() => { setMotivo(''); setConfirmando({ accion } as Confirmacion); }} secundario={accion !== 'rechazar'} deshabilitado={ocupado} /></View>)}
           </View>}
+          {moderacion?.(actual.id)}
           <Boton etiqueta="Volver al listado" onPress={() => { setSeleccion(null); setEditando(false); setConfirmando(null); setMensaje(''); refrescar(); }} secundario deshabilitado={ocupado} />
         </>}
       </ScrollView>

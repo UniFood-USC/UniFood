@@ -16,7 +16,7 @@ import {
   changeRestaurantState, listRestaurantsAdmin, readOwnRestaurant, registerRestaurant, resubmitRestaurant, reviewRestaurant, saveClosure,
   saveOwnInfo, saveSchedule, updateRestaurantAdmin,
 } from './restaurantManagement';
-import { changeCommentVisibility, listForModeration, listPublicRatings, readOwnRating, saveOwnRating } from './ratings';
+import { changeCommentVisibility, listForModeration, listPublicRatings, listRatingSummaries, readOwnRating, saveOwnRating } from './ratings';
 
 initializeApp();
 
@@ -52,7 +52,7 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/promotions/list', '/promotions/save', '/promotions/state', '/promotions/assign', '/promotions/retire', '/promotions/assignments',
     '/orders/list', '/orders/get', '/orders/change',
     '/cart/get', '/cart/save', '/checkout/place',
-    '/ratings/save', '/ratings/mine', '/ratings/public', '/ratings/moderation', '/ratings/visibility',
+    '/ratings/save', '/ratings/mine', '/ratings/public', '/ratings/moderation', '/ratings/visibility', '/ratings/summaries',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
@@ -89,6 +89,7 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/ratings/public' ? await listPublicRatings(request.headers.authorization, request.body)
         : request.path === '/ratings/moderation' ? await listForModeration(request.headers.authorization, request.body)
         : request.path === '/ratings/visibility' ? await changeCommentVisibility(request.headers.authorization, request.body)
+        : request.path === '/ratings/summaries' ? await listRatingSummaries(request.headers.authorization, request.body)
         : request.path === '/notifications/list' ? await listNotices(request.headers.authorization)
         : request.path === '/devices/register' ? await registerDevice(request.headers.authorization, request.body)
         : request.path === '/devices/unregister' ? await unregisterDevice(request.headers.authorization, request.body)

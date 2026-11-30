@@ -122,3 +122,15 @@ test('RF-14/RF-21: al eliminar la cuenta del autor sus estrellas quedan como «U
   assert.ok(shown.some((r: { authorName: string; stars: number; comment?: string }) => r.authorName === 'Usuario eliminado' && r.stars === 2 && r.comment === undefined));
   assert.ok(!JSON.stringify(shown).includes('Autora'));
 });
+
+test('RF-14: el resumen por restaurante da promedio y cantidad, y requiere sesión', async () => {
+  const student = await login('student@usc.edu.co');
+  const result = await post('ratings/summaries', {}, student);
+  assert.equal(result.codigo, 'OK');
+  const stored = (await getFirestore().collection('ratings').where('restaurantId', '==', shop).get()).docs.map(doc => doc.data().stars as number);
+  const promedio = Math.round((stored.reduce((a, b) => a + b, 0) / stored.length) * 10) / 10;
+  assert.deepEqual(result.datos.resumenes[shop], { promedio, cantidad: stored.length });
+  assert.equal(result.datos.resumenes['rest-sin-valoraciones'], undefined);
+  assert.equal((await post('ratings/summaries', {})).codigo, 'SESION_REQUERIDA');
+  assert.equal((await post('ratings/summaries', { extra: 1 }, student)).codigo, 'VALIDACION');
+});

@@ -53,6 +53,19 @@ export async function listPublicRatings(authorization: string | undefined, input
   return response('OK', 'Valoraciones consultadas.', { ratings: toPublicRatings(await ratingsOf(input.restaurantId)) });
 }
 
+// Resumen por restaurante («★ 4,8 (120)» en la lámina): promedio con un decimal y cantidad.
+export async function listRatingSummaries(authorization: string | undefined, input: unknown) {
+  await checkedIdentity(authorization, {});
+  if (input !== undefined && (!isRecord(input) || Object.keys(input).length)) return response('VALIDACION', 'Esta consulta no recibe datos.');
+  const totals: Record<string, { suma: number; cantidad: number }> = {};
+  for (const doc of (await adminServices().db.collection('ratings').get()).docs) {
+    const { restaurantId, stars } = doc.data() as Rating;
+    totals[restaurantId] = { suma: (totals[restaurantId]?.suma ?? 0) + stars, cantidad: (totals[restaurantId]?.cantidad ?? 0) + 1 };
+  }
+  const resumenes = Object.fromEntries(Object.entries(totals).map(([id, { suma, cantidad }]) => [id, { promedio: Math.round((suma / cantidad) * 10) / 10, cantidad }]));
+  return response('OK', 'Resúmenes consultados.', { resumenes });
+}
+
 // Solo administración ve los comentarios ocultos para moderarlos; nunca el correo ni la cuenta.
 export async function listForModeration(authorization: string | undefined, input: unknown) {
   const actor = await checkedIdentity(authorization, {});
