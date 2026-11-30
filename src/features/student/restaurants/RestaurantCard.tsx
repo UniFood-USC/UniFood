@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors } from '../../../constants/theme';
+
 import { useRouter } from 'expo-router';
 import { menuRoutes } from '../menu/menuRoutes';
-import { colors } from '../../../constants/theme';
 import type { RestaurantePublico } from '../../../types/Estado_Restaurante';
 import { RatingSummary, type RatingSummaryData } from '../../ratings/RatingSummary';
 
@@ -13,7 +14,7 @@ export function RestaurantCard({ restaurant, resumen }: { restaurant: Restaurant
   const { nombre, logo, disponible, proximaApertura } = restaurant;
   const label = `${nombre}. ${disponible ? 'Abierto' : 'Cerrado'}${proximaApertura ? `. Abre ${proximaApertura}` : ''}`;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Ver el menú" onPress={() => router.push(menuRoutes.restaurantMenu(restaurant.id))} style={styles.card}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Ver el menú" onPress={onPress ?? (() => router.push(menuRoutes.restaurantMenu(restaurant.id)))} style={styles.card}>
       {logo && !logoFailed
         ? <Image source={{ uri: logo }} onError={() => setLogoFailed(true)} accessibilityIgnoresInvertColors style={styles.logo} />
         : <View importantForAccessibility="no-hide-descendants" style={[styles.logo, styles.placeholder]}>
