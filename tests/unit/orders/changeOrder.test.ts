@@ -113,7 +113,7 @@ describe('efectivo y número de pedido al finalizar', () => {
 
   it('los pasos intermedios no piden número', () => {
     expect(applyChange(make({ status: 'preparing' }), { type: 'advance' }, restaurant, 0).ok).toBe(true);
-    expect(applyChange(make({ mode: 'delivery', status: 'ready' }), { type: 'advance' }, restaurant, 0).ok).toBe(true);
+    expect(applyChange(make({ mode: 'delivery', status: 'ready' }), { type: 'advance', transitMinutes: 10 }, restaurant, 0).ok).toBe(true);
   });
 
   it('con el efectivo registrado y el número correcto se entrega en salón', () => {

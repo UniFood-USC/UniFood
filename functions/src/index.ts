@@ -16,6 +16,7 @@ import {
   changeRestaurantState, listRestaurantsAdmin, readOwnRestaurant, registerRestaurant, resubmitRestaurant, reviewRestaurant, saveClosure,
   saveOwnInfo, saveSchedule, updateRestaurantAdmin,
 } from './restaurantManagement';
+import { checkoutOptions, listDestinations, readFulfillment, saveDestination, saveFulfillment } from './fulfillment';
 import { changeCommentVisibility, listForModeration, listPublicRatings, listRatingSummaries, readOwnRating, saveOwnRating } from './ratings';
 
 initializeApp();
@@ -53,6 +54,7 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
     '/orders/list', '/orders/get', '/orders/change',
     '/cart/get', '/cart/save', '/checkout/place',
     '/ratings/save', '/ratings/mine', '/ratings/public', '/ratings/moderation', '/ratings/visibility', '/ratings/summaries',
+    '/restaurants/fulfillment', '/restaurants/fulfillment-get', '/checkout/options', '/destinations/list', '/destinations/save',
     '/notifications/list', '/devices/register', '/devices/unregister',
   ].includes(request.path)) {
     try {
@@ -89,6 +91,11 @@ export const api = onRequest({ cors: true, maxInstances: 2 }, async (request, re
         : request.path === '/ratings/public' ? await listPublicRatings(request.headers.authorization, request.body)
         : request.path === '/ratings/moderation' ? await listForModeration(request.headers.authorization, request.body)
         : request.path === '/ratings/visibility' ? await changeCommentVisibility(request.headers.authorization, request.body)
+        : request.path === '/restaurants/fulfillment' ? await saveFulfillment(request.headers.authorization, request.body)
+        : request.path === '/restaurants/fulfillment-get' ? await readFulfillment(request.headers.authorization)
+        : request.path === '/checkout/options' ? await checkoutOptions(request.headers.authorization, request.body)
+        : request.path === '/destinations/list' ? await listDestinations(request.headers.authorization)
+        : request.path === '/destinations/save' ? await saveDestination(request.headers.authorization, request.body)
         : request.path === '/ratings/summaries' ? await listRatingSummaries(request.headers.authorization, request.body)
         : request.path === '/notifications/list' ? await listNotices(request.headers.authorization)
         : request.path === '/devices/register' ? await registerDevice(request.headers.authorization, request.body)

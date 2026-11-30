@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { emailKey } from '../functions/src/identity';
 import { readAdminControl } from '../functions/src/adminControl';
 import { seedMenus } from './seed-menu';
+import { CATALOGO_DEMO } from '../src/domain/fulfillment';
 import type { Order } from '../src/types/domain';
 
 export async function seedDemo() {
@@ -37,6 +38,8 @@ export async function seedDemo() {
   // El estudiante demo empieza con el carrito vacío: cada demo arranca desde el menú.
   await getFirestore().doc('carts/demo-student').set({ userId: 'demo-student', restaurantId: null, lines: [], version: 1, updatedAt: '2026-10-04T00:00:00Z' });
   await seedRestaurants();
+  // RF-25 · Catálogo de bloques y salones de Pampalinda.
+  for (const { id, ...bloque } of CATALOGO_DEMO) await getFirestore().doc(`destinos/${id}`).set({ id, ...bloque });
   await seedMenus();   // RF-06: sin esto los restaurantes quedarían sin ningún producto
   await seedOrders();
 }

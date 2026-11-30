@@ -1,5 +1,6 @@
 import { Order, UserRole } from '../../types/domain';
 import { STATUS_FLOW } from './statusFlow';
+import { TRASLADO_MAX, TRASLADO_MIN, validarTraslado } from '../../domain/fulfillment';
 
 export interface Actor { role: UserRole; id: string; restaurantId?: string }
 
@@ -18,14 +19,16 @@ const estimateFields = (minutes: number, now: Date): Partial<Order> & { estimate
 
 export type Change =
   // estimateMinutes es obligatorio al pasar a en preparación; orderNumber, al recoger o entregar.
-  | { type: 'advance'; estimateMinutes?: number; orderNumber?: string }
+  | { type: 'advance'; estimateMinutes?: number; orderNumber?: string; transitMinutes?: number }
+  | { type: 'incident'; note: string }
   | { type: 'cancel'; reason?: string }
   | { type: 'registerPayment' }
   | { type: 'updateEstimate'; minutes: number };
 
 export type ChangeError =
   | 'not_found' | 'stale_version' | 'not_allowed' | 'invalid_transition'
-  | 'terminal' | 'reason_required' | 'payment_required' | 'invalid_estimate' | 'number_mismatch';
+  | 'terminal' | 'reason_required' | 'payment_required' | 'invalid_estimate' | 'number_mismatch'
+  | 'invalid_transit' | 'invalid_incident';
 
 export type ChangeResult =
   | { ok: true; order: Order }
@@ -102,6 +105,14 @@ export function applyChange(
     return done({ paid: true });
   }
 
+  // RF-25 · Destinatario ausente o salón inaccesible: queda registrado y el pedido sigue en camino.
+  if (change.type === 'incident') {
+    if (order.status !== 'on_the_way') return fail('invalid_transition', 'Solo se registran incidentes de un pedido en camino.', order);
+    const note = typeof change.note === 'string' ? change.note.trim() : '';
+    if (!note || note.length > 300) return fail('invalid_incident', 'Describe el incidente (hasta 300 caracteres).', order);
+    return done({ incidents: [...(order.incidents ?? []), { note, at: iso }] });
+  }
+
   if (change.type === 'updateEstimate') {
     if (order.status !== 'preparing') {
       return fail('invalid_transition', 'Solo se puede actualizar la estimación mientras el pedido está en preparación.', order);
@@ -122,16 +133,22 @@ export function applyChange(
   if (isFinal(next) && !sameOrderNumber(change.orderNumber, order.id)) {
     return fail('number_mismatch', 'El número no coincide con el que muestra el estudiante.', order);
   }
+  // RF-25 · Al salir hacia el salón se exige el traslado estimado (1 a 60 minutos).
+  if (next === 'on_the_way' && !validarTraslado(change.transitMinutes)) {
+    return fail('invalid_transit', `Indica el tiempo estimado de traslado en minutos enteros, de ${TRASLADO_MIN} a ${TRASLADO_MAX}.`, order);
+  }
   return done({
     status: next,
     statusHistory: { ...order.statusHistory, [next]: iso },
     ...(next === 'preparing' ? estimateFields(change.estimateMinutes as number, now) : {}),
+    ...(next === 'on_the_way' ? { transitMinutes: change.transitMinutes, estimatedArrivalAt: new Date(now.getTime() + (change.transitMinutes as number) * 60_000).toISOString() } : {}),
   });
 }
 
 // Qué puede hacer este actor con este pedido (usa las mismas reglas de arriba).
 export function allowedActions(order: Order, actor: Actor) {
-  const adv = applyChange(order, { type: 'advance', estimateMinutes: MIN_ESTIMATE, orderNumber: order.id }, actor, order.version);
+  const adv = applyChange(order, { type: 'advance', estimateMinutes: MIN_ESTIMATE, orderNumber: order.id, transitMinutes: TRASLADO_MIN }, actor, order.version);
+  const inc = applyChange(order, { type: 'incident', note: 'probe' }, actor, order.version);
   const can = applyChange(order, { type: 'cancel', reason: 'probe' }, actor, order.version);
   const upd = applyChange(order, { type: 'updateEstimate', minutes: MIN_ESTIMATE }, actor, order.version);
   const needsPayment = !adv.ok && adv.error === 'payment_required';
@@ -140,6 +157,8 @@ export function allowedActions(order: Order, actor: Actor) {
     nextStatus: adv.ok ? adv.order.status : null,
     needsEstimate: adv.ok && adv.order.status === 'preparing',
     needsNumber: adv.ok && isFinal(adv.order.status),
+    needsTransit: adv.ok && adv.order.status === 'on_the_way',
+    canReportIncident: inc.ok,
     canUpdateEstimate: upd.ok,
     canCancel: can.ok,
     cancelNeedsReason: actor.role !== 'student',

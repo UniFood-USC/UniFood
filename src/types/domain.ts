@@ -27,6 +27,11 @@ export interface Order {
   updatedBy?: { role: UserRole; id: string };
   refund?: { amount: number; at: string };   // reembolso simulado, una sola vez
   scheduledFor?: string | null;              // ISO; pedido programado
+  destino?: { bloque: string; bloqueNombre: string; salon: string }; // RF-25: copia del destino al confirmar
+  deliveryFeeCOP?: number;                   // RF-25: tarifa fija de la entrega, sin descuento
+  transitMinutes?: number;                   // RF-25: estimación de traslado al salir
+  estimatedArrivalAt?: string;               // RF-25: llegada estimada (ISO)
+  incidents?: { note: string; at: string }[]; // RF-25: destinatario ausente o salón inaccesible
   estimateMinutes?: number | null;           // minutos de la última estimación registrada
   estimatedReadyAt?: string | null;          // ISO; momento en que se agota la estimación
   statusHistory?: Partial<Record<OrderStatus, string>>; // ISO de cuándo se alcanzó cada estado

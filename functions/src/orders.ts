@@ -35,6 +35,11 @@ export function toOrder(id: string, data: FirebaseFirestore.DocumentData): Order
     ...(data.updatedBy ? { updatedBy: data.updatedBy } : {}),
     ...(data.refund ? { refund: data.refund } : {}),
     ...(data.scheduledFor !== undefined ? { scheduledFor: data.scheduledFor } : {}),
+    ...(data.destino ? { destino: data.destino } : {}),
+    ...(data.deliveryFeeCOP !== undefined ? { deliveryFeeCOP: data.deliveryFeeCOP } : {}),
+    ...(data.transitMinutes !== undefined ? { transitMinutes: data.transitMinutes } : {}),
+    ...(data.estimatedArrivalAt ? { estimatedArrivalAt: data.estimatedArrivalAt } : {}),
+    ...(data.incidents ? { incidents: data.incidents } : {}),
     ...(data.estimateMinutes !== undefined ? { estimateMinutes: data.estimateMinutes } : {}),
     ...(data.estimatedReadyAt !== undefined ? { estimatedReadyAt: data.estimatedReadyAt } : {}),
     ...(data.statusHistory ? { statusHistory: data.statusHistory } : {}),
@@ -103,7 +108,8 @@ export async function getOrder(authorization: string | undefined, input: unknown
 function validChange(input: unknown): input is Change {
   if (!isRecord(input) || typeof input.type !== 'string') return false;
   if (input.type === 'advance') {
-    return Object.keys(input).every(key => ['type', 'estimateMinutes', 'orderNumber'].includes(key))
+    return Object.keys(input).every(key => ['type', 'estimateMinutes', 'orderNumber', 'transitMinutes'].includes(key))
+      && (input.transitMinutes === undefined || typeof input.transitMinutes === 'number')
       && (input.estimateMinutes === undefined || (typeof input.estimateMinutes === 'number' && Number.isInteger(input.estimateMinutes)))
       && (input.orderNumber === undefined || (typeof input.orderNumber === 'string' && input.orderNumber.length <= 40));
   }
@@ -112,6 +118,7 @@ function validChange(input: unknown): input is Change {
       && (input.reason === undefined || (typeof input.reason === 'string' && input.reason.length <= 500));
   }
   if (input.type === 'registerPayment') return Object.keys(input).length === 1;
+  if (input.type === 'incident') return Object.keys(input).every(key => ['type', 'note'].includes(key)) && typeof input.note === 'string';
   if (input.type === 'updateEstimate') {
     return Object.keys(input).every(key => ['type', 'minutes'].includes(key))
       && typeof input.minutes === 'number' && Number.isInteger(input.minutes);

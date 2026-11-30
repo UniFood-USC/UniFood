@@ -30,9 +30,23 @@ async function noticeRecipient(authorization: string | undefined) {
   return ['student', 'restaurant'].includes(actor.role) ? actor : null;
 }
 
+// RF-26 · Recordatorio 30 minutos antes de un programado. Se revisa al consultar la bandeja (la app la
+// consulta cada 30 s), sin tareas programadas de pago; solo si el pedido sigue recibido y una sola vez.
+const REMINDER_MS = 30 * 60_000;
+async function remindScheduled(db: Firestore, recipientId: string, restaurantId: string, now = new Date()) {
+  const received = await db.collection('orders').where('restaurantId', '==', restaurantId).where('status', '==', 'received').get();
+  for (const doc of received.docs) {
+    const scheduledFor = doc.data().scheduledFor;
+    const at = typeof scheduledFor === 'string' ? Date.parse(scheduledFor) : NaN;
+    if (!Number.isFinite(at) || at <= now.getTime() || at - now.getTime() > REMINDER_MS) continue;
+    await materializeNotices({ id: `reminder-${doc.id}`, kind: 'scheduled_reminder', orderId: doc.id, orderNumber: doc.id, recipients: [recipientId], occurredAt: now.toISOString() }, { db });
+  }
+}
+
 export async function listNotices(authorization: string | undefined, { db = adminServices().db }: Dependencies = {}) {
   const actor = await noticeRecipient(authorization);
   if (!actor) return response('NO_AUTORIZADO', 'Los avisos son para estudiantes y restaurantes.');
+  if (actor.role === 'restaurant' && actor.restaurantId) await remindScheduled(db, actor.id, actor.restaurantId);
   const snapshot = await db.collection('notifications').where('recipientId', '==', actor.id).get();
   const notices: Notice[] = snapshot.docs.map(doc => {
     const { recipientId: _recipient, ...notice } = doc.data() as Notice & { recipientId: string };

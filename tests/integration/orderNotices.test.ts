@@ -52,7 +52,7 @@ test('RF-12: la salida al salón y la entrega avisan al estudiante, una vez cada
   const step = async (version: number, change: object = { type: 'advance' }) => (await post('orders/change', { id: 'UC2002', change, expectedVersion: version }, restaurant)).datos.result;
   let order = await step(1);
   assert.equal(order.order.status, 'ready');
-  order = await step(order.order.version);
+  order = await step(order.order.version, { type: 'advance', transitMinutes: 10 });
   assert.equal(order.order.status, 'on_the_way');
   assert.equal((await noticeOf('on_the_way-UC2002_demo-student'))?.title, 'Pedido en camino');
   order = await step(order.order.version, { type: 'advance', orderNumber: 'UC2002' });
