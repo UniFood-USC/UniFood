@@ -98,8 +98,8 @@ test.each(['/student/cart', '/restaurant/menu', '/admin/promotions', '/orders'])
   await waitFor(() => expect(pathname()).toBe('/login'));
 });
 
-test('pestaña sin función muestra «Próximamente»', async () => {
+test('la pestaña Buscar abre la búsqueda de restaurantes y platos', async () => {
   await signIn('student');
   await act(() => router.push('/student/search'));
-  expect(await screen.findByText('Próximamente')).toBeTruthy();
+  expect(await screen.findByLabelText('Buscar restaurantes o platos')).toBeTruthy();
 });

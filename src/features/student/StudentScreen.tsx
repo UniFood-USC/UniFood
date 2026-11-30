@@ -10,6 +10,7 @@ import { routes } from '../../constants/routes';
 import { callService } from '../../services/client';
 import { useProfile } from '../identity/useProfile';
 import { RestaurantCard } from './restaurants/RestaurantCard';
+import { useRatingSummaries } from '../ratings/RatingSummary';
 import type { RestaurantePublico } from '../../types/Estado_Restaurante';
 
 // Inicio del estudiante: compone el saludo y el listado de restaurantes (RF-04, de Johan).
@@ -18,6 +19,7 @@ export default function StudentScreen() {
   const router = useRouter();
   const { profile } = useProfile();
   const [restaurants, setRestaurants] = useState<RestaurantePublico[] | null>(null);
+  const resumenes = useRatingSummaries(callService);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -64,7 +66,7 @@ export default function StudentScreen() {
       {error ? <Feedback state="error" message={error} onRetry={retry} />
         : !restaurants ? <Feedback state="loading" message="Consultando restaurantes…" />
         : !restaurants.length ? <Feedback state="empty" message="No hay restaurantes para mostrar." />
-        : restaurants.slice(0, 3).map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} />)}
+        : restaurants.slice(0, 3).map(restaurant => <RestaurantCard key={restaurant.id} restaurant={restaurant} resumen={resumenes[restaurant.id]} />)}
     </ScrollView>
   </SafeAreaView>;
 }

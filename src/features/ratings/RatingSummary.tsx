@@ -12,7 +12,7 @@ type Service = (action: 'ratings/summaries', input: unknown) => Promise<ServiceR
 export async function loadRatingSummaries(service: Service): Promise<RatingSummaries> {
   try {
     const result = await service('ratings/summaries', {});
-    return result.codigo === 'OK' ? (result.datos as { resumenes: RatingSummaries }).resumenes : {};
+    return result.codigo === 'OK' ? (result.datos as { resumenes?: RatingSummaries } | null)?.resumenes ?? {} : {};
   } catch { return {}; }
 }
 

@@ -1,5 +1,9 @@
-import { ComingSoon } from '../../components/ComingSoon';
+import SearchScreen from '../../features/student/search/SearchScreen';
+import { useRatingSummaries } from '../../features/ratings/RatingSummary';
+import { callService } from '../../services/client';
 
+// RF-05 · Pestaña Buscar del estudiante: restaurantes y platos, con su calificación (RF-14).
 export default function Route() {
-  return <ComingSoon description="Aquí podrás buscar restaurantes y platos del campus." />;
+  const resumenes = useRatingSummaries(callService);
+  return <SearchScreen service={callService} resumenes={resumenes} />;
 }
