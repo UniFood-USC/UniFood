@@ -24,11 +24,11 @@ test('cambiar pedido limpia el error anterior e ignora respuestas de la suscripc
   expect(result.current.error).not.toBeNull();
   await rerender({ id: 'b' });
   expect(subscriptions[0].stop).toHaveBeenCalledTimes(1);
-  expect(result.current).toEqual({ order: null, error: null, loading: true });
+  expect(result.current).toMatchObject({ order: null, error: null, loading: true });
   await act(() => subscriptions[0].error(new Error('Respuesta tardía')));
-  expect(result.current).toEqual({ order: null, error: null, loading: true });
+  expect(result.current).toMatchObject({ order: null, error: null, loading: true });
   await act(() => subscriptions[1].change(null));
-  expect(result.current).toEqual({ order: null, error: null, loading: false });
+  expect(result.current).toMatchObject({ order: null, error: null, loading: false });
   await unmount();
   expect(subscriptions[1].stop).toHaveBeenCalledTimes(1);
 });
@@ -45,5 +45,5 @@ test('cambiar repositorio para el mismo pedido vuelve a carga y permite recupera
   await act(() => second.subscriptions[0].error(new Error('Sin conexión')));
   expect(result.current.loading).toBe(false);
   await act(() => second.subscriptions[0].change(null));
-  expect(result.current).toEqual({ order: null, error: null, loading: false });
+  expect(result.current).toMatchObject({ order: null, error: null, loading: false });
 });

@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { emailKey } from '../functions/src/identity';
 import { readAdminControl } from '../functions/src/adminControl';
 import { seedMenus } from './seed-menu';
+import { CATALOGO_DEMO } from '../src/domain/fulfillment';
 import type { Order } from '../src/types/domain';
 
 export async function seedDemo() {
@@ -37,45 +38,10 @@ export async function seedDemo() {
   // El estudiante demo empieza con el carrito vacío: cada demo arranca desde el menú.
   await getFirestore().doc('carts/demo-student').set({ userId: 'demo-student', restaurantId: null, lines: [], version: 1, updatedAt: '2026-10-04T00:00:00Z' });
   await seedRestaurants();
+  // RF-25 · Catálogo de bloques y salones de Pampalinda.
+  for (const { id, ...bloque } of CATALOGO_DEMO) await getFirestore().doc(`destinos/${id}`).set({ id, ...bloque });
   await seedMenus();   // RF-06: sin esto los restaurantes quedarían sin ningún producto
   await seedOrders();
-}
-
-export async function seedMenus() {
-  const db = getFirestore();
-  const menus: Record<string, Array<{ id: string; nombre: string; precioCOP: number; disponible: boolean; promocion?: { porcentaje: number; precioFinalCOP: number } }>> = {
-    'rest-burger': [
-      { id: 'doble', nombre: 'Doble', precioCOP: 20000, disponible: true, promocion: { porcentaje: 15, precioFinalCOP: 17000 } },
-      { id: 'papas', nombre: 'Papas', precioCOP: 6000, disponible: true },
-      { id: 'gaseosa', nombre: 'Gaseosa', precioCOP: 4000, disponible: true },
-      { id: 'clasica', nombre: 'Clásica', precioCOP: 16000, disponible: true },
-    ],
-    'rest-pizza': [
-      { id: 'pizza-carnes', nombre: 'Pizza carnes', precioCOP: 18000, disponible: true },
-      { id: 'pizza-hawaiana', nombre: 'Pizza hawaiana', precioCOP: 17000, disponible: true },
-      { id: 'pizza-vegetariana', nombre: 'Pizza vegetariana', precioCOP: 16000, disponible: false },
-    ],
-    'rest-sazon': [
-      { id: 'almuerzo-corriente', nombre: 'Almuerzo corriente', precioCOP: 14000, disponible: true },
-      { id: 'sopa-casa', nombre: 'Sopa de la casa', precioCOP: 7000, disponible: true },
-    ],
-    'rest-cafe': [
-      { id: 'cafe', nombre: 'Café', precioCOP: 4500, disponible: true },
-      { id: 'sandwich', nombre: 'Sándwich', precioCOP: 8000, disponible: true },
-      { id: 'tostada', nombre: 'Tostada', precioCOP: 6000, disponible: true },
-    ],
-    'rest-fruta': [
-      { id: 'ensalada-frutas', nombre: 'Ensalada de frutas', precioCOP: 9000, disponible: true },
-      { id: 'jugo-natural', nombre: 'Jugo natural', precioCOP: 6000, disponible: true },
-    ],
-    'rest-arepas': [
-      { id: 'arepa-carne', nombre: 'Arepa de carne', precioCOP: 12000, disponible: true },
-      { id: 'arepa-pollo', nombre: 'Arepa de pollo', precioCOP: 11000, disponible: true },
-    ],
-  };
-  await Promise.all(Object.entries(menus).flatMap(([restaurantId, products]) =>
-    products.map(product => db.doc(`menus/${restaurantId}/products/${product.id}`).set(product)),
-  ));
 }
 
 // Pedidos de ejemplo guardados (colección orders, con la forma de Order del módulo de pedidos)

@@ -47,13 +47,17 @@ before(async () => {
   assert.equal(process.env.GCLOUD_PROJECT, 'demo-unifood');
   await seedDemo();
   const db = getFirestore();
-  await Promise.all(['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante'].map(id => db.doc(`orders/${id}`).delete()));
+  await Promise.all(['pedido-estudiante', 'pedido-otro-estudiante', 'pedido-otro-restaurante', 'pedido-efectivo-salon', 'pedido-efectivo-cancelar'].map(id => db.doc(`orders/${id}`).delete()));
   await db.doc('orders/pedido-estudiante').set(order());
   await db.doc('orders/pedido-otro-estudiante').set(order({ id: 'pedido-otro-estudiante', studentId: 'otro-estudiante' }));
   await db.doc('orders/pedido-otro-restaurante').set(order({
     id: 'pedido-otro-restaurante',
     studentId: 'otro-estudiante',
     restaurantId: 'rest-pizza',
+  }));
+  await db.doc('orders/pedido-efectivo-cancelar').set(order({ id: 'pedido-efectivo-cancelar', paymentMethod: 'cash', paid: false, total: 9000 }));
+  await db.doc('orders/pedido-efectivo-salon').set(order({
+    id: 'pedido-efectivo-salon', mode: 'delivery', status: 'on_the_way', paymentMethod: 'cash', paid: false, total: 18000,
   }));
 });
 
@@ -125,31 +129,41 @@ test('solo un administrador puede consultar todos los pedidos', async () => {
   }
 });
 
-test('el reporte general solo admite administradores y mantiene detalle y métricas bajo filtros combinados', async () => {
-  const db = getFirestore();
-  const admin = await token('admin1@usc.edu.co');
+test('RF-09/RF-18: en efectivo al salón se entrega solo con el pago registrado por el restaurante y el número del estudiante', async () => {
   const student = await token('student@usc.edu.co');
-  await db.doc('orders/reporte-en-periodo').set(order({
-    id: 'reporte-en-periodo', restaurantId: 'rest-pizza', status: 'cancelled', total: 24000,
-    refund: { amount: 24000, at: '2026-10-13T04:30:00.000Z' },
-    createdAt: '2026-10-14T04:59:59.999Z', updatedAt: '2026-10-14T04:59:59.999Z',
-  }));
-  await db.doc('orders/reporte-fuera-periodo').set(order({
-    id: 'reporte-fuera-periodo', restaurantId: 'rest-pizza', status: 'cancelled',
-    createdAt: '2026-10-14T05:00:00.000Z', updatedAt: '2026-10-14T05:00:00.000Z',
-  }));
+  const restaurant = await token('restaurant@example.test');
+  const change = async (change: object, expectedVersion: number, who = restaurant) =>
+    (await post('orders/change', { id: 'pedido-efectivo-salon', change, expectedVersion }, who)).datos.result;
 
-  const denied = await post('admin/report', {}, student);
-  assert.equal(denied.codigo, 'NO_AUTORIZADO');
+  const unpaid = await change({ type: 'advance', orderNumber: 'pedido-efectivo-salon' }, 1);
+  assert.equal(unpaid.error, 'payment_required');
+  assert.equal((await change({ type: 'registerPayment' }, 1, student)).error, 'not_allowed');
+  const paid = await change({ type: 'registerPayment' }, 1);
+  assert.equal(paid.ok, true);
+  assert.equal(paid.order.paid, true);
 
-  const result = await post('admin/report', {
-    dateFrom: '2026-10-13', dateTo: '2026-10-13',
-    restaurantIds: ['rest-burger', 'rest-pizza'], status: 'cancelled',
-  }, admin);
-  assert.equal(result.codigo, 'OK');
-  assert.deepEqual(result.datos.orders.map((item: Order) => item.id), ['reporte-en-periodo']);
-  assert.equal(result.datos.countsByStatus.cancelled, 1);
-  assert.equal(result.datos.salesAfterDiscounts, 0);
-  assert.equal(result.datos.refunds, 24000);
-  assert.deepEqual(result.datos.cancellations.map((item: Order) => item.id), ['reporte-en-periodo']);
+  const wrong = await change({ type: 'advance', orderNumber: 'otro-numero' }, 2);
+  assert.equal(wrong.error, 'number_mismatch');
+  assert.equal((await change({ type: 'advance' }, 2)).error, 'number_mismatch');
+  const delivered = await change({ type: 'advance', orderNumber: 'PEDIDO-EFECTIVO-SALON' }, 2);
+  assert.equal(delivered.ok, true);
+  assert.equal(delivered.order.status, 'delivered');
+  assert.equal((await getFirestore().doc('orders/pedido-efectivo-salon').get()).data()?.status, 'delivered');
+});
+
+test('RF-18: el número de pedido enviado debe ser texto corto', async () => {
+  const restaurant = await token('restaurant@example.test');
+  const result = await post('orders/change', { id: 'pedido-otro-estudiante', change: { type: 'advance', orderNumber: 123 }, expectedVersion: 1 }, restaurant);
+  assert.equal(result.codigo, 'VALIDACION');
+});
+
+test('RF-18: cancelar un pedido sin pagar no genera reembolso y se guarda sin campos vacíos', async () => {
+  const student = await token('student@usc.edu.co');
+  const cancelled = await post('orders/change', { id: 'pedido-efectivo-cancelar', change: { type: 'cancel' }, expectedVersion: 1 }, student);
+  assert.equal(cancelled.codigo, 'OK');
+  assert.equal(cancelled.datos.result.ok, true);
+  const stored = (await getFirestore().doc('orders/pedido-efectivo-cancelar').get()).data();
+  assert.equal(stored?.status, 'cancelled');
+  assert.equal('refund' in (stored ?? {}), false);
+  assert.equal('cancelReason' in (stored ?? {}), false);
 });

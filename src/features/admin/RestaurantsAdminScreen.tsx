@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feedback } from '../../components/Feedback';
@@ -19,7 +19,9 @@ const AVISO: Record<string, string> = {
   reactivar: 'Volverá a operar conforme a su horario.',
 };
 
-export default function RestaurantsAdminScreen({ service }: { service: RestaurantsAdminService }) {
+// `moderacion` agrega al detalle la moderación de valoraciones del restaurante elegido (RF-14).
+// `encabezado` va sobre el listado (RF-25: destinos de entrega).
+export default function RestaurantsAdminScreen({ service, moderacion, encabezado }: { service: RestaurantsAdminService; moderacion?: (restaurantId: string) => ReactNode; encabezado?: ReactNode }) {
   const [lista, setLista] = useState<RestauranteGestion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState('');
@@ -72,8 +74,6 @@ export default function RestaurantsAdminScreen({ service }: { service: Restauran
     if (!v.ok) { setMensaje(MOTIVO_OBLIGATORIO); return; }
     void enviar('restaurants/review', { decision: 'rechazar', motivo: v.motivo }, () => setMotivo(''));
   };
-  const boton = (etiqueta: string, onPress: () => void, secundario = false) => <Pressable accessibilityRole="button" accessibilityLabel={etiqueta} accessibilityState={{ disabled: ocupado }}
-    disabled={ocupado} onPress={onPress} style={[styles.button, secundario && styles.secondary, ocupado && styles.dim]}><Text style={secundario ? styles.secondaryText : styles.buttonText}>{etiqueta}</Text></Pressable>;
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -81,8 +81,9 @@ export default function RestaurantsAdminScreen({ service }: { service: Restauran
         <Text accessibilityRole="header" style={styles.title}>{actual ? actual.nombre : 'Restaurantes'}</Text>
         {!!mensaje && <View accessibilityLiveRegion="polite" style={styles.notice}><Text style={styles.body}>{mensaje}</Text></View>}
         {!actual ? <>
+            {encabezado}
           {cargando ? <Feedback state="loading" message="Consultando restaurantes…" /> : errorLista ? <Feedback state="error" message={errorLista} onRetry={refrescar} /> : <>
-            {boton('Actualizar listado', refrescar, true)}
+            <Boton etiqueta="Actualizar listado" onPress={refrescar} secundario deshabilitado={ocupado} />
             {!lista.length && <Feedback state="empty" message="Todavía no hay restaurantes registrados." />}
             {lista.map(r => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.nombre}, ${ETIQUETA_ESTADO[r.estado]}. Ver detalle`} onPress={() => abrir(r)} style={styles.card}>
               <Text style={styles.name}>{r.nombre}</Text>
@@ -104,8 +105,8 @@ export default function RestaurantsAdminScreen({ service }: { service: Restauran
                 value={info[clave]} editable={!ocupado} multiline={clave === 'descripcion'} onChangeText={valor => setInfo(a => ({ ...a, [clave]: valor }))} style={[styles.input, clave === 'descripcion' && styles.multiline, !!errores[clave] && styles.invalid]} />
               {!!errores[clave] && <Text accessibilityRole="alert" style={styles.error}>{errores[clave]}</Text>}
             </View>)}
-            {boton('Guardar cambios', guardarCambios)}
-            {boton('Cancelar edición', () => { setEditando(false); setErrores({}); }, true)}
+            <Boton etiqueta="Guardar cambios" onPress={guardarCambios} deshabilitado={ocupado} />
+            <Boton etiqueta="Cancelar edición" onPress={() => { setEditando(false); setErrores({}); }} secundario deshabilitado={ocupado} />
           </View> : <View style={styles.card}>
             <Text style={styles.body}>Descripción: {actual.descripcion || 'Sin descripción'}</Text>
             <Text style={styles.body}>Ubicación: {actual.ubicacion || 'Sin ubicación'}</Text>
@@ -116,25 +117,26 @@ export default function RestaurantsAdminScreen({ service }: { service: Restauran
               ? (['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'] as const).map(d => <Text key={d} style={styles.body}>{ETIQUETA_DIA[d]}: {actual.horario[d] ? `${actual.horario[d]!.abre} a ${actual.horario[d]!.cierra}` : 'Cerrado'}</Text>)
               : <Text style={styles.body}>Sin horario definido.</Text>}
             {!!actual.cierresEspeciales.length && <Text style={styles.body}>Cierres especiales: {actual.cierresEspeciales.map(c => c.fecha).join(', ')}</Text>}
-            {actual.estado !== 'eliminado' && boton('Editar información', () => setEditando(true), true)}
+            {actual.estado !== 'eliminado' && <Boton etiqueta="Editar información" onPress={() => setEditando(true)} secundario deshabilitado={ocupado} />}
           </View>}
           {!editando && actual.acciones.length > 0 && <View style={styles.card}>
             {confirmando ? <View accessibilityLiveRegion="polite" style={styles.confirm}>
               {confirmando.accion === 'rechazar' ? <>
                 <Text style={styles.body}>Escribe el motivo del rechazo. El propietario lo verá para corregir su registro.</Text>
                 <TextInput accessibilityLabel="Motivo del rechazo" value={motivo} onChangeText={setMotivo} multiline editable={!ocupado} style={[styles.input, styles.multiline]} />
-                {boton('Confirmar rechazo', rechazar)}
+                <Boton etiqueta="Confirmar rechazo" onPress={rechazar} deshabilitado={ocupado} />
               </> : <>
                 <Text style={styles.body}>¿{ETIQUETA_ACCION[confirmando.accion]} {actual.nombre}? {AVISO[confirmando.accion]}</Text>
                 {confirmando.accion === 'suspender' && <TextInput accessibilityLabel="Motivo de la suspensión (opcional)" placeholder="Motivo (opcional)" value={motivo} onChangeText={setMotivo} editable={!ocupado} style={styles.input} />}
-                {boton(`Confirmar: ${ETIQUETA_ACCION[confirmando.accion].toLowerCase()}`, () => void enviar('restaurants/state', { accion: confirmando.accion, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) }))}
+                <Boton etiqueta={`Confirmar: ${ETIQUETA_ACCION[confirmando.accion].toLowerCase()}`} onPress={() => void enviar('restaurants/state', { accion: confirmando.accion, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) })} deshabilitado={ocupado} />
               </>}
-              {boton('Cancelar', () => { setConfirmando(null); setMotivo(''); }, true)}
+              <Boton etiqueta="Cancelar" onPress={() => { setConfirmando(null); setMotivo(''); }} secundario deshabilitado={ocupado} />
             </View> : actual.acciones.map(accion => accion === 'aprobar'
-              ? <View key={accion}>{boton('Aprobar restaurante', () => void enviar('restaurants/review', { decision: 'aprobar' }))}</View>
-              : <View key={accion}>{boton(`${ETIQUETA_ACCION[accion]} restaurante`, () => { setMotivo(''); setConfirmando({ accion } as Confirmacion); }, accion !== 'rechazar')}</View>)}
+              ? <View key={accion}><Boton etiqueta="Aprobar restaurante" onPress={() => void enviar('restaurants/review', { decision: 'aprobar' })} deshabilitado={ocupado} /></View>
+              : <View key={accion}><Boton etiqueta={`${ETIQUETA_ACCION[accion]} restaurante`} onPress={() => { setMotivo(''); setConfirmando({ accion } as Confirmacion); }} secundario={accion !== 'rechazar'} deshabilitado={ocupado} /></View>)}
           </View>}
-          {boton('Volver al listado', () => { setSeleccion(null); setEditando(false); setConfirmando(null); setMensaje(''); refrescar(); }, true)}
+          {moderacion?.(actual.id)}
+          <Boton etiqueta="Volver al listado" onPress={() => { setSeleccion(null); setEditando(false); setConfirmando(null); setMensaje(''); refrescar(); }} secundario deshabilitado={ocupado} />
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -162,3 +164,10 @@ const styles = StyleSheet.create({
   secondaryText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
   dim: { opacity: 0.6 },
 });
+
+// Botón de la pantalla. Es un componente (no una función que se llama al pintar) para que las acciones
+// que usan refs se pasen como propiedad, como exige el compilador de React.
+function Boton({ etiqueta, onPress, secundario = false, deshabilitado }: { etiqueta: string; onPress: () => void; secundario?: boolean; deshabilitado: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={etiqueta} accessibilityState={{ disabled: deshabilitado }}
+    disabled={deshabilitado} onPress={onPress} style={[styles.button, secundario && styles.secondary, deshabilitado && styles.dim]}><Text style={secundario ? styles.secondaryText : styles.buttonText}>{etiqueta}</Text></Pressable>;
+}

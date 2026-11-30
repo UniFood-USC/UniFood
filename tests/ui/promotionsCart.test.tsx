@@ -52,7 +52,9 @@ describe('panel de promociones del restaurante', () => {
   test('muestra la asignada con fechas en hora de Colombia y permite retirarla', async () => {
     const service = servicio();
     await render(<ProductPromotions service={service} producto={doble} onClose={jest.fn()} />);
-    expect(await screen.findByText('Martes · 10 %')).toBeTruthy();
+    // «Martes · 10 %» aparece en la asignada y en el catálogo para elegir; la asignada se reconoce por su estado.
+    expect(await screen.findAllByText('Martes · 10 %')).not.toHaveLength(0);
+    expect(screen.getByLabelText('Estado: Vigente')).toBeTruthy();
     expect(screen.getByText(/2026-12-01 14:30 → sin vencimiento/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Retirar Martes' }));
     expect(service).toHaveBeenCalledWith('promotions/retire', { id: 'a1' });

@@ -31,9 +31,9 @@ export default function ProductPromotions({ service, producto, onClose }: { serv
   const mounted = useRef(true);
   const enviando = useRef(false);
 
-  const cargar = useCallback(async () => {
-    try {
-      const [lista, propias] = await Promise.all([service('promotions/list', {}), service('promotions/assignments', { productId: producto.id })]);
+  // Las actualizaciones de estado ocurren solo cuando llega la respuesta, nunca al iniciar el efecto.
+  const cargar = useCallback(() => Promise.all([service('promotions/list', {}), service('promotions/assignments', { productId: producto.id })])
+    .then(([lista, propias]) => {
       if (!mounted.current) return;
       if (lista.codigo !== 'OK') setErrorCarga(lista.mensaje);
       else if (propias.codigo !== 'OK') setErrorCarga(propias.mensaje);
@@ -42,9 +42,9 @@ export default function ProductPromotions({ service, producto, onClose }: { serv
         setAsignaciones((propias.datos as { asignaciones: Asignacion[] }).asignaciones);
         setErrorCarga('');
       }
-    } catch { if (mounted.current) setErrorCarga('No pudimos consultar las promociones. Revisa la conexión y reintenta.'); }
-    finally { if (mounted.current) setCargando(false); }
-  }, [service, producto.id]);
+    })
+    .catch(() => { if (mounted.current) setErrorCarga('No pudimos consultar las promociones. Revisa la conexión y reintenta.'); })
+    .finally(() => { if (mounted.current) setCargando(false); }), [service, producto.id]);
   useEffect(() => { mounted.current = true; void cargar(); return () => { mounted.current = false; }; }, [cargar]);
 
   async function enviar(action: 'promotions/assign' | 'promotions/retire', cuerpo: Record<string, unknown>, alOk?: () => void) {

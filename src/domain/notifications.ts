@@ -9,6 +9,8 @@ const texts = {
   order_delivered: { title: 'Pedido entregado', message: (n: string) => `Tu pedido #${n} fue entregado.` },
   order_cancelled: { title: 'Pedido cancelado', message: (n: string) => `El pedido #${n} fue cancelado.` },
   refund: { title: 'Reembolso simulado', message: (n: string) => `Se registró el reembolso simulado del pedido #${n}.` },
+  // RF-26 · Recordatorio al restaurante 30 minutos antes de un pedido programado.
+  scheduled_reminder: { title: 'Pedido programado', message: (n: string) => `El pedido programado #${n} es en 30 minutos o menos.` },
 } as const;
 
 export type NoticeKind = keyof typeof texts;

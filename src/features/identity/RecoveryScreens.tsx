@@ -95,7 +95,7 @@ function Layout({ title, onBack, pending, children }: { title: string; onBack: (
       <View style={styles.canvas}>
       {/* Mismo fondo que el inicio de sesión. */}
       <View pointerEvents="none" style={styles.background}>
-        <Image accessible={false} source={require('../../../assets/fondo-iniciar-sesion.png')} resizeMode="contain" style={styles.image} />
+        <Image accessible={false} source={require('../../../assets/fondo-iniciar-sesion.png')} resizeMode="cover" style={styles.image} />
       </View>
       <SafeAreaView style={styles.content}>
         <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={onBack} disabled={pending} style={styles.back}>
@@ -139,7 +139,7 @@ function BackLink({ onPress, disabled }: { onPress: () => void; disabled: boolea
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FAF7F2' }, scroll: { flexGrow: 1 },
   canvas: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', overflow: 'hidden' },
-  background: { position: 'absolute', bottom: 0, width: '100%', aspectRatio: 390 / 844 }, image: { width: '100%', height: '100%' },
+  background: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, image: { width: '100%', height: '100%' },
   content: { paddingHorizontal: 26, paddingTop: 12, gap: 16 },
   back: { width: 44, height: 44, justifyContent: 'center', marginLeft: -14 }, brand: { alignItems: 'center', marginBottom: 16 },
   title: { fontSize: 28, fontWeight: '700', color: colors.ink }, text: { color: colors.muted, fontSize: 15, lineHeight: 22 },

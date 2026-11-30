@@ -1,40 +1,93 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { colors } from '../../constants/theme';
 import { routes } from '../../constants/routes';
-import { formatCOP } from '../../domain/cart';
+import { cartTotals, formatCOP, resolveCart, toProduct, type MenuProduct, type StoredCart } from '../../domain/cart';
+import { fechaHoraColombia } from '../../domain/reports';
 import type { ServiceResponse } from '../../domain/response';
 import type { Order, PaymentMethod } from '../../types/domain';
 
-type Service = (action: 'checkout/place', input: unknown) => Promise<ServiceResponse>;
+type Service = (action: 'checkout/place' | 'cart/get' | 'checkout/options' | 'menu/list', input: unknown) => Promise<ServiceResponse>;
+type Opciones = { inmediato: boolean; domicilio: { tarifaCOP: number; bloques: { id: string; nombre: string; salones: string[] }[] } | null; horarios: string[] };
 const methods: { value: PaymentMethod; label: string; detail?: string; icon: 'smartphone' | 'credit-card' | 'dollar-sign' }[] = [
   { value: 'nequi', label: 'Nequi', icon: 'smartphone' },
   { value: 'card', label: 'Tarjeta de débito o crédito', icon: 'credit-card' },
-  { value: 'cash', label: 'Efectivo', detail: 'Pagas en el restaurante', icon: 'dollar-sign' },
+  { value: 'cash', label: 'Efectivo', detail: 'Pagas al recibir tu pedido', icon: 'dollar-sign' },
 ];
 const newKey = () => `compra_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+// «30/11/2026 10:15» → día «30/11» y hora «10:15» en Colombia.
+const dia = (iso: string) => fechaHoraColombia(iso).slice(0, 5);
+const hora = (iso: string) => fechaHoraColombia(iso).slice(11);
+
+// Precios del menú vigente para mostrar el resumen; el servicio vuelve a calcular el total al confirmar.
+async function cargarOpciones(service: Service) {
+  const carrito = await service('cart/get', {});
+  const stored = (carrito.datos as { cart?: StoredCart } | null)?.cart;
+  if (carrito.codigo !== 'OK' || !stored?.restaurantId) return null;
+  const restaurantId = stored.restaurantId;
+  const [opciones, menu] = await Promise.all([service('checkout/options', { restaurantId }), service('menu/list', { restaurantId })]);
+  if (opciones.codigo !== 'OK' || !opciones.datos) return null;
+  const productos = menu.codigo === 'OK' ? ((menu.datos as { productos?: MenuProduct[] } | null)?.productos ?? []).map(p => toProduct(restaurantId, p)) : [];
+  const lineas = resolveCart(stored, productos).lines;
+  return { opciones: opciones.datos as Opciones, productosCOP: lineas.length ? cartTotals(lineas).totalCOP : null };
+}
 
 // RF-09, RF-10 · Método de pago y confirmación. Los pagos son simulados: nunca se piden datos
 // financieros. La misma clave se reutiliza al reintentar tras perder la conexión, así el servicio
 // devuelve el mismo pedido; tras un rechazo, el siguiente intento es una compra nueva.
+// RF-25 · Recoger o entrega al salón (bloque y después salón, con tarifa sin descuento).
+// RF-26 · Ahora o programado (día y hora entre los horarios que ofrece el restaurante).
 export default function CheckoutScreen({ service }: { service: Service }) {
   const router = useRouter();
   const [method, setMethod] = useState<PaymentMethod>('nequi');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [order, setOrder] = useState<Order | null>(null);
-  const [needsReview, setNeedsReview] = useState(false);   // RF-24: una promoción cambió; el carrito se revisa antes de cobrar
+  const [datos, setDatos] = useState<{ opciones: Opciones; productosCOP: number | null } | null>(null);
+  const [mode, setMode] = useState<'pickup' | 'delivery'>('pickup');
+  const [bloque, setBloque] = useState<string | null>(null);
+  const [salon, setSalon] = useState<string | null>(null);
+  const [cuando, setCuando] = useState<'ahora' | 'programar'>('ahora');
+  const [diaElegido, setDiaElegido] = useState<string | null>(null);
+  const [horario, setHorario] = useState<string | null>(null);
   const attemptKey = useRef(newKey());
 
+  useEffect(() => {
+    let active = true;
+    cargarOpciones(service).then(valor => {
+      if (!active || !valor) return;
+      setDatos(valor);
+      if (!valor.opciones.inmediato) setCuando('programar');
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [service]);
+
+  const opciones = datos?.opciones;
+  const domicilio = opciones?.domicilio ?? null;
+  const horarios = opciones?.horarios ?? [];
+  const dias = [...new Set(horarios.map(dia))];
+  const sinOpcion = !!opciones && !opciones.inmediato && !horarios.length;
+  const tarifa = mode === 'delivery' && domicilio ? domicilio.tarifaCOP : 0;
+  const bloqueElegido = domicilio?.bloques.find(b => b.id === bloque);
+
+  function elegirBloque(id: string) { setBloque(id); setSalon(null); setMessage(''); }
+
   async function confirm() {
-    if (busy) return;
-    setBusy(true); setMessage(''); setNeedsReview(false);
+    if (busy || sinOpcion) return;
+    if (mode === 'delivery' && (!bloque || !salon)) { setMessage('Elige el bloque y después el salón.'); return; }
+    if (cuando === 'programar' && !horario) { setMessage('Elige el día y la hora del pedido.'); return; }
+    setBusy(true); setMessage('');
+    const input = {
+      attemptKey: attemptKey.current, method,
+      ...(mode === 'delivery' ? { mode, destino: { bloque, salon } } : {}),
+      ...(cuando === 'programar' && horario ? { scheduledFor: horario } : {}),
+    };
     try {
-      const result = await service('checkout/place', { attemptKey: attemptKey.current, method });
+      const result = await service('checkout/place', input);
       if (result.codigo === 'OK') setOrder((result.datos as { order: Order }).order);
-      else { setMessage(result.mensaje); setNeedsReview(result.codigo === 'REQUIERE_REVISION'); attemptKey.current = newKey(); }
+      else { setMessage(result.mensaje); attemptKey.current = newKey(); }
     } catch {
       setMessage('No pudimos confirmar si se creó el pedido. Revisa la conexión y vuelve a pulsar Confirmar: no se cobrará dos veces.');
     } finally { setBusy(false); }
@@ -45,7 +98,9 @@ export default function CheckoutScreen({ service }: { service: Service }) {
     <Text accessibilityRole="header" style={styles.title}>¡Pedido confirmado!</Text>
     <Text style={styles.muted}>Número de pedido</Text>
     <Text style={styles.number}>#{order.id}</Text>
-    <Text style={styles.body}>{order.paid ? `Pago simulado aprobado: ${formatCOP(order.total)}` : order.total ? `Pagas ${formatCOP(order.total)} en efectivo al recoger.` : 'Pedido sin costo.'}</Text>
+    <Text style={styles.body}>{order.paid ? `Pago simulado aprobado: ${formatCOP(order.total)}` : order.total ? `Pagas ${formatCOP(order.total)} en efectivo al ${order.mode === 'delivery' ? 'recibir' : 'recoger'}.` : 'Pedido sin costo.'}</Text>
+    {order.destino && <Text style={styles.body}>{`Entrega: ${order.destino.bloqueNombre} · Salón ${order.destino.salon}`}</Text>}
+    {order.scheduledFor && <Text style={styles.body}>{`Programado para el ${fechaHoraColombia(order.scheduledFor)}`}</Text>}
     <Pressable accessibilityRole="button" onPress={() => router.replace(routes.orderTracking(order.id))} style={styles.button}>
       <Text style={styles.buttonText}>Ver estado del pedido</Text>
     </Pressable>
@@ -54,7 +109,47 @@ export default function CheckoutScreen({ service }: { service: Service }) {
     </Pressable>
   </ScrollView>;
 
+  const chip = (label: string, accessibilityLabel: string, activo: boolean, onPress: () => void) =>
+    <Pressable key={accessibilityLabel} accessibilityRole="radio" accessibilityLabel={accessibilityLabel} accessibilityState={{ checked: activo }}
+      onPress={onPress} style={[styles.chip, activo && styles.chipOn]}><Text style={[styles.chipText, activo && styles.chipTextOn]}>{label}</Text></Pressable>;
+
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    {!!domicilio && <>
+      <Text accessibilityRole="header" style={styles.section}>¿Cómo lo recibes?</Text>
+      <View style={styles.chips}>
+        {chip('Recoger en el restaurante', 'Recoger', mode === 'pickup', () => { setMode('pickup'); setMessage(''); })}
+        {chip(`Entrega al salón · ${formatCOP(domicilio.tarifaCOP)}`, 'Entrega al salón', mode === 'delivery', () => { setMode('delivery'); setMessage(''); })}
+      </View>
+      {mode === 'delivery' && <>
+        <Text style={styles.label}>Bloque</Text>
+        <View style={styles.chips}>{domicilio.bloques.map(b => chip(b.nombre, b.nombre, bloque === b.id, () => elegirBloque(b.id)))}</View>
+        {bloqueElegido && <>
+          <Text style={styles.label}>Salón</Text>
+          <View style={styles.chips}>{bloqueElegido.salones.map(s => chip(s, `Salón ${s}`, salon === s, () => { setSalon(s); setMessage(''); }))}</View>
+        </>}
+      </>}
+    </>}
+
+    {!!opciones && (sinOpcion
+      ? <Text style={styles.notice}>El restaurante no atiende ahora y no tiene horarios para programar.</Text>
+      : (!!horarios.length || !opciones.inmediato) && <>
+        <Text accessibilityRole="header" style={styles.section}>¿Cuándo?</Text>
+        {!opciones.inmediato && <Text style={styles.notice}>El restaurante no atiende ahora: programa tu pedido para su próximo horario.</Text>}
+        <View style={styles.chips}>
+          {opciones.inmediato && chip('Ahora', 'Ahora', cuando === 'ahora', () => { setCuando('ahora'); setMessage(''); })}
+          {!!horarios.length && chip('Programar', 'Programar', cuando === 'programar', () => { setCuando('programar'); setMessage(''); })}
+        </View>
+        {cuando === 'programar' && <>
+          <Text style={styles.label}>Día</Text>
+          <View style={styles.chips}>{dias.map(d => chip(d, `Día ${d}`, diaElegido === d, () => { setDiaElegido(d); setHorario(null); }))}</View>
+          {diaElegido && <>
+            <Text style={styles.label}>Hora (en Colombia)</Text>
+            <View style={styles.chips}>{horarios.filter(h => dia(h) === diaElegido).map(h => chip(hora(h), `Hora ${hora(h)}`, horario === h, () => { setHorario(h); setMessage(''); }))}</View>
+          </>}
+        </>}
+      </>)}
+
+    <Text accessibilityRole="header" style={styles.section}>Método de pago</Text>
     <Text style={styles.muted}>Pago simulado: no se hacen cobros reales ni se piden datos de tarjeta.</Text>
     {methods.map(option => <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label}
       accessibilityState={{ checked: method === option.value }} onPress={() => setMethod(option.value)}
@@ -66,12 +161,15 @@ export default function CheckoutScreen({ service }: { service: Service }) {
       </View>
       {method === option.value && <Feather name="check-circle" size={20} color={colors.primary} accessible={false} />}
     </Pressable>)}
+
+    {datos?.productosCOP != null && <View style={styles.summary}>
+      <Text style={styles.summaryText}>{`Productos: ${formatCOP(datos.productosCOP)}`}</Text>
+      {!!tarifa && <Text style={styles.summaryText}>{`Entrega al salón: ${formatCOP(tarifa)}`}</Text>}
+      <Text style={styles.summaryTotal}>{`Total: ${formatCOP(datos.productosCOP + tarifa)}`}</Text>
+    </View>}
     {!!message && <Text accessibilityRole="alert" style={styles.message}>{message}</Text>}
-    {needsReview && <Pressable accessibilityRole="button" accessibilityLabel="Volver al carrito" onPress={() => router.replace('/student/cart')} style={styles.link}>
-      <Text style={styles.linkText}>Volver al carrito</Text>
-    </Pressable>}
-    <Pressable accessibilityRole="button" accessibilityLabel="Confirmar pedido" accessibilityState={{ disabled: busy }} disabled={busy}
-      onPress={() => { void confirm(); }} style={[styles.button, busy && styles.dimmed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Confirmar pedido" accessibilityState={{ disabled: busy || sinOpcion }} disabled={busy || sinOpcion}
+      onPress={() => { void confirm(); }} style={[styles.button, (busy || sinOpcion) && styles.dimmed]}>
       <Text style={styles.buttonText}>{busy ? 'Confirmando…' : 'Confirmar pedido'}</Text>
     </Pressable>
   </ScrollView>;
@@ -80,11 +178,22 @@ export default function CheckoutScreen({ service }: { service: Service }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 4 },
+  label: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 15, color: colors.ink },
+  chipTextOn: { color: colors.surface, fontWeight: '700' },
+  notice: { fontSize: 15, lineHeight: 22, color: colors.ink, padding: 12, borderRadius: 12, backgroundColor: colors.accent },
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   selected: { borderColor: colors.primary, borderWidth: 2 },
   optionText: { flex: 1, gap: 2 },
   optionLabel: { fontSize: 16, fontWeight: '700', color: colors.ink },
   muted: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
+  summary: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  summaryText: { fontSize: 15, color: colors.ink },
+  summaryTotal: { fontSize: 18, fontWeight: '700', color: colors.ink },
   message: { fontSize: 15, lineHeight: 22, color: colors.ink, padding: 12, borderRadius: 12, backgroundColor: colors.accent },
   button: { minHeight: 54, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   buttonText: { color: colors.surface, fontSize: 18, fontWeight: '700' },

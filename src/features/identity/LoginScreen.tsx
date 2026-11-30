@@ -39,7 +39,7 @@ export default function LoginScreen({ signIn, onRegister, onRecover, onRegisterR
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.scroll}>
       <View style={styles.canvas}>
         <View pointerEvents="none" style={styles.background}>
-          <Image accessible={false} source={require('../../../assets/fondo-iniciar-sesion.png')} resizeMode="contain" style={styles.image} />
+          <Image accessible={false} source={require('../../../assets/fondo-iniciar-sesion.png')} resizeMode="cover" style={styles.image} />
         </View>
         <SafeAreaView style={styles.content}>
           <View style={styles.brand}><Brand width={Math.min(width * 0.66, 280)} /></View>
@@ -84,7 +84,7 @@ export default function LoginScreen({ signIn, onRegister, onRecover, onRegisterR
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FAF7F2' }, scroll: { flexGrow: 1 },
   canvas: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', overflow: 'hidden' },
-  background: { position: 'absolute', bottom: 0, width: '100%', aspectRatio: 390 / 844 }, image: { width: '100%', height: '100%' },
+  background: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, image: { width: '100%', height: '100%' },
   content: { paddingHorizontal: 26, paddingTop: 40, gap: 16 }, brand: { alignItems: 'center', marginBottom: 24 },
   title: { fontSize: 28, fontWeight: '700', color: colors.ink },
   field: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4, gap: 14, minHeight: 54, borderWidth: 1, borderColor: '#CDD0D5', backgroundColor: '#FFFFFFB3', borderRadius: 13 },

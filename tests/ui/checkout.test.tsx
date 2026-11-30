@@ -32,6 +32,7 @@ test('en efectivo avisa que se paga al recoger', async () => {
 
 test('un rechazo se explica y reintentar usa otra clave; sin conexión se reintenta con la misma', async () => {
   const service = jest.fn()
+    .mockResolvedValueOnce(response('VALIDACION', 'Sin carrito.')) // carga de opciones (cart/get): sin datos, compra simple
     .mockResolvedValueOnce(response('PAGO_FALLIDO', 'El pago simulado no se completó. Tu carrito se conserva: reintenta o cambia de método.', null, true))
     .mockRejectedValueOnce(new Error('sin red'))
     .mockResolvedValue(response('OK', 'Pedido confirmado.', { order: order() }));
@@ -42,6 +43,6 @@ test('un rechazo se explica y reintentar usa otra clave; sin conexión se reinte
   expect(await screen.findByText(/No pudimos confirmar si se creó el pedido/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Confirmar pedido' }));
   expect(await screen.findByText('¡Pedido confirmado!')).toBeTruthy();
-  expect(keyOf(service, 1)).not.toBe(keyOf(service, 0));
-  expect(keyOf(service, 2)).toBe(keyOf(service, 1));
+  expect(keyOf(service, 2)).not.toBe(keyOf(service, 1));
+  expect(keyOf(service, 3)).toBe(keyOf(service, 2));
 });

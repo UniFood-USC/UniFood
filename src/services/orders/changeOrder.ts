@@ -1,5 +1,6 @@
 import { Order, UserRole } from '../../types/domain';
 import { STATUS_FLOW } from './statusFlow';
+import { TRASLADO_MAX, TRASLADO_MIN, validarTraslado } from '../../domain/fulfillment';
 
 export interface Actor { role: UserRole; id: string; restaurantId?: string }
 
@@ -17,14 +18,17 @@ const estimateFields = (minutes: number, now: Date): Partial<Order> & { estimate
 });
 
 export type Change =
-  | { type: 'advance'; estimateMinutes?: number } // estimateMinutes es obligatorio al pasar a en preparación
+  // estimateMinutes es obligatorio al pasar a en preparación; orderNumber, al recoger o entregar.
+  | { type: 'advance'; estimateMinutes?: number; orderNumber?: string; transitMinutes?: number }
+  | { type: 'incident'; note: string }
   | { type: 'cancel'; reason?: string }
   | { type: 'registerPayment' }
   | { type: 'updateEstimate'; minutes: number };
 
 export type ChangeError =
   | 'not_found' | 'stale_version' | 'not_allowed' | 'invalid_transition'
-  | 'terminal' | 'reason_required' | 'payment_required' | 'invalid_estimate';
+  | 'terminal' | 'reason_required' | 'payment_required' | 'invalid_estimate' | 'number_mismatch'
+  | 'invalid_transit' | 'invalid_incident';
 
 export type ChangeResult =
   | { ok: true; order: Order }
@@ -32,6 +36,12 @@ export type ChangeResult =
 
 const fail = (error: ChangeError, message: string, current?: Order): ChangeResult =>
   ({ ok: false, error, message, current });
+
+// El número se compara como lo dicta el estudiante: sin numeral, espacios ni mayúsculas.
+export const sameOrderNumber = (typed: unknown, id: string) =>
+  typeof typed === 'string' && typed.replace(/[#\s]/g, '').toUpperCase() === id.toUpperCase();
+
+const isFinal = (status: Order['status']) => status === 'collected' || status === 'delivered';
 
 const isOwner = (order: Order, actor: Actor) =>
   (actor.role === 'student' && order.studentId === actor.id) ||
@@ -76,8 +86,10 @@ export function applyChange(
     }
     // Reembolso simulado: total pagado, una sola vez.
     const refund = order.refund ?? (order.paid ? { amount: order.total, at: iso } : undefined);
+    // Sin motivo o sin pago no se guardan campos vacíos: Firestore rechaza los valores indefinidos.
     return done({
-      status: 'cancelled', cancelledBy: actor.role, cancelReason: reason, refund,
+      status: 'cancelled', cancelledBy: actor.role,
+      ...(reason ? { cancelReason: reason } : {}), ...(refund ? { refund } : {}),
       statusHistory: { ...order.statusHistory, cancelled: iso },
     });
   }
@@ -88,8 +100,17 @@ export function applyChange(
   }
 
   if (change.type === 'registerPayment') {
+    if (order.paymentMethod !== 'cash') return fail('invalid_transition', 'Solo los pedidos en efectivo registran el pago en el restaurante.', order);
     if (order.paid) return fail('invalid_transition', 'El pago ya está registrado.', order);
     return done({ paid: true });
+  }
+
+  // RF-25 · Destinatario ausente o salón inaccesible: queda registrado y el pedido sigue en camino.
+  if (change.type === 'incident') {
+    if (order.status !== 'on_the_way') return fail('invalid_transition', 'Solo se registran incidentes de un pedido en camino.', order);
+    const note = typeof change.note === 'string' ? change.note.trim() : '';
+    if (!note || note.length > 300) return fail('invalid_incident', 'Describe el incidente (hasta 300 caracteres).', order);
+    return done({ incidents: [...(order.incidents ?? []), { note, at: iso }] });
   }
 
   if (change.type === 'updateEstimate') {
@@ -106,19 +127,28 @@ export function applyChange(
   if (next === 'preparing' && !isValidEstimate(change.estimateMinutes)) {
     return fail('invalid_estimate', ESTIMATE_MESSAGE, order);
   }
-  if (next === 'collected' && !(order.paid || order.total === 0)) {
+  if (isFinal(next) && !(order.paid || order.total === 0)) {
     return fail('payment_required', 'Registra el pago antes de confirmar la entrega.', order);
+  }
+  if (isFinal(next) && !sameOrderNumber(change.orderNumber, order.id)) {
+    return fail('number_mismatch', 'El número no coincide con el que muestra el estudiante.', order);
+  }
+  // RF-25 · Al salir hacia el salón se exige el traslado estimado (1 a 60 minutos).
+  if (next === 'on_the_way' && !validarTraslado(change.transitMinutes)) {
+    return fail('invalid_transit', `Indica el tiempo estimado de traslado en minutos enteros, de ${TRASLADO_MIN} a ${TRASLADO_MAX}.`, order);
   }
   return done({
     status: next,
     statusHistory: { ...order.statusHistory, [next]: iso },
     ...(next === 'preparing' ? estimateFields(change.estimateMinutes as number, now) : {}),
+    ...(next === 'on_the_way' ? { transitMinutes: change.transitMinutes, estimatedArrivalAt: new Date(now.getTime() + (change.transitMinutes as number) * 60_000).toISOString() } : {}),
   });
 }
 
 // Qué puede hacer este actor con este pedido (usa las mismas reglas de arriba).
 export function allowedActions(order: Order, actor: Actor) {
-  const adv = applyChange(order, { type: 'advance', estimateMinutes: MIN_ESTIMATE }, actor, order.version);
+  const adv = applyChange(order, { type: 'advance', estimateMinutes: MIN_ESTIMATE, orderNumber: order.id, transitMinutes: TRASLADO_MIN }, actor, order.version);
+  const inc = applyChange(order, { type: 'incident', note: 'probe' }, actor, order.version);
   const can = applyChange(order, { type: 'cancel', reason: 'probe' }, actor, order.version);
   const upd = applyChange(order, { type: 'updateEstimate', minutes: MIN_ESTIMATE }, actor, order.version);
   const needsPayment = !adv.ok && adv.error === 'payment_required';
@@ -126,6 +156,9 @@ export function allowedActions(order: Order, actor: Actor) {
     canAdvance: adv.ok,
     nextStatus: adv.ok ? adv.order.status : null,
     needsEstimate: adv.ok && adv.order.status === 'preparing',
+    needsNumber: adv.ok && isFinal(adv.order.status),
+    needsTransit: adv.ok && adv.order.status === 'on_the_way',
+    canReportIncident: inc.ok,
     canUpdateEstimate: upd.ok,
     canCancel: can.ok,
     cancelNeedsReason: actor.role !== 'student',

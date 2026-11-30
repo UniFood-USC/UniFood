@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../constants/theme';
 import { Order } from '../types/domain';
-import { Actor, Change, MAX_ESTIMATE, MIN_ESTIMATE, allowedActions, isValidEstimate } from '../services/orders/changeOrder';
+import { Actor, Change, MAX_ESTIMATE, MIN_ESTIMATE, allowedActions, isValidEstimate, sameOrderNumber } from '../services/orders/changeOrder';
 import type { OrderRepository } from '../services/orders/orderRepository';
 import { serverOrderRepository } from '../services/orders/serverOrderRepository';
 import { statusLabel } from '../services/orders/statusFlow';
+import { TRASLADO_MAX, TRASLADO_MIN, validarTraslado } from '../domain/fulfillment';
 
 const ESTIMATE_HINT = `Minutos enteros, de ${MIN_ESTIMATE} a ${MAX_ESTIMATE}`;
+const TRANSIT_HINT = `Minutos enteros, de ${TRASLADO_MIN} a ${TRASLADO_MAX}`;
 const parseMinutes = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
 
 function advanceLabel(order: Order, next: Order['status']) {
   if (next === 'preparing') return 'Iniciar preparación';
-  if (next === 'collected') return 'Confirmar entrega';
+  if (next === 'collected' || next === 'delivered') return 'Confirmar entrega';
   return `Marcar: ${statusLabel(next, order.mode)}`;
 }
 
@@ -25,9 +27,11 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
   const [minutes, setMinutes] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [note, setNote] = useState('');
 
   const a = allowedActions(order, actor);
-  if (!a.canAdvance && !a.canCancel && !a.needsPayment && !a.canUpdateEstimate) return null;
+  if (!a.canAdvance && !a.canCancel && !a.needsPayment && !a.canUpdateEstimate && !a.canReportIncident) return null;
 
     async function run(change: Change) {
     setBusy(true);
@@ -38,7 +42,7 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
         if (res.current) onChanged?.(res.current);
         return;
       }
-      setMessage(null); setCancelling(false); setReason(''); setCode(''); setMinutes('');
+      setMessage(null); setCancelling(false); setReason(''); setCode(''); setMinutes(''); setReporting(false); setNote('');
       onChanged?.(res.order);
     } catch {
       setMessage('No pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo.');
@@ -48,8 +52,17 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
   }
 
   function advance() {
-    if (a.nextStatus === 'collected' && code.trim().toUpperCase() !== order.id.toUpperCase()) {
-      setMessage('El número no coincide con el que muestra el estudiante.');
+    // RF-18 · Se entrega solo al estudiante que muestra este número; el servicio también lo comprueba.
+    if (a.needsNumber) {
+      if (!sameOrderNumber(code, order.id)) { setMessage('El número no coincide con el que muestra el estudiante.'); return; }
+      run({ type: 'advance', orderNumber: code });
+      return;
+    }
+    // RF-25 · Al salir hacia el salón se registra el traslado estimado.
+    if (a.needsTransit) {
+      const n = parseMinutes(minutes);
+      if (!validarTraslado(n)) { setMessage(`Indica el tiempo estimado de traslado. ${TRANSIT_HINT}.`); return; }
+      run({ type: 'advance', transitMinutes: n });
       return;
     }
     if (a.needsEstimate) {
@@ -90,11 +103,19 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
 
       {a.canAdvance && a.nextStatus && !cancelling && (
         <>
-          {a.nextStatus === 'collected' && (
+          {a.needsNumber && (
             <TextInput
               value={code} onChangeText={setCode} autoCapitalize="characters"
               placeholder="Número de pedido que muestra el estudiante"
               accessibilityLabel="Número de pedido que muestra el estudiante"
+              placeholderTextColor={colors.muted} style={styles.input}
+            />
+          )}
+          {a.needsTransit && (
+            <TextInput
+              value={minutes} onChangeText={setMinutes} keyboardType="number-pad"
+              placeholder="Tiempo estimado de traslado (minutos)"
+              accessibilityLabel={`Tiempo estimado de traslado en minutos. ${TRANSIT_HINT}`}
               placeholderTextColor={colors.muted} style={styles.input}
             />
           )}
@@ -109,6 +130,23 @@ export function OrderActions({ order, actor, repository = serverOrderRepository,
           <Btn label={advanceLabel(order, a.nextStatus)} disabled={busy} onPress={advance} />
         </>
       )}
+
+      {/* RF-25 · Destinatario ausente o salón inaccesible: queda registrado y el pedido sigue en camino. */}
+      {a.canReportIncident && !cancelling && (reporting ? (
+        <>
+          <TextInput
+            value={note} onChangeText={setNote} multiline maxLength={300}
+            placeholder="Destinatario ausente, salón cerrado…"
+            accessibilityLabel="Describe el incidente: destinatario ausente o salón inaccesible"
+            placeholderTextColor={colors.muted} style={[styles.input, { minHeight: 72 }]}
+          />
+          <Btn label="Guardar incidente" disabled={busy} onPress={() => {
+            if (!note.trim()) { setMessage('Describe el incidente.'); return; }
+            run({ type: 'incident', note: note.trim() });
+          }} />
+          <Btn label="Volver" secondary onPress={() => { setReporting(false); setMessage(null); }} />
+        </>
+      ) : <Btn label="Registrar incidente" secondary disabled={busy} onPress={() => { setReporting(true); setMessage(null); }} />)}
 
       {a.canCancel && !cancelling && (
         <Btn label="Cancelar pedido" secondary disabled={busy} onPress={() => { setCancelling(true); setMessage(null); }} />
