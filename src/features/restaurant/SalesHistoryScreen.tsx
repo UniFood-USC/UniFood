@@ -7,6 +7,7 @@ import { serverOrderRepository } from '../../services/orders/serverOrderReposito
 import { statusLabel } from '../../services/orders/statusFlow';
 import { useOrders } from '../../services/orders/useOrders';
 import type { OrderRepository } from '../../services/orders/orderRepository';
+import ReportPanel from '../reports/ReportPanel';
 
 type Props = {
   repository?: OrderRepository;
@@ -66,6 +67,8 @@ export default function SalesHistoryScreen({
         </View>
       ) : (
         <>
+          {/* RF-20 · Reporte por fechas con los pedidos de este restaurante. */}
+          <ReportPanel orders={orders.filter(order => order.restaurantId === restaurantId)} />
           <View style={styles.summary}>
             <Text style={styles.summaryLabel}>Ventas completadas</Text>
             <Text style={styles.summaryAmount}>{money(total)}</Text>

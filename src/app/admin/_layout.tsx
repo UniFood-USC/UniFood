@@ -6,6 +6,7 @@ export default function AdminLayout() {
     { name: 'restaurants', title: 'Restaurantes', icon: 'shopping-bag', header: false },
     { name: 'orders', title: 'Pedidos', icon: 'clipboard' },
     { name: 'promotions', title: 'Promociones', icon: 'tag' },
+    { name: 'reports', title: 'Reportes', icon: 'bar-chart-2', header: false },
     { name: 'profile', title: 'Perfil', icon: 'user' },
   ]} />;
 }
